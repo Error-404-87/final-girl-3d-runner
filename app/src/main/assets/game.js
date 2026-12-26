@@ -55,7 +55,9 @@ const ui = {
   uiBestScore: document.getElementById("ui-best-score"),
   uiUnlocked: document.getElementById("ui-unlocked"),
   uiVhsTotal: document.getElementById("ui-vhs-total"),
-  selCard: document.getElementById("selected-chapter-card"),
+  selCard: document.getElementById("gore-feature-plaque"),
+  selPhotoImg: document.getElementById("sel-photo-img"),
+  selPhotoYear: document.getElementById("sel-photo-year"),
   selTag: document.getElementById("sel-chap-tag"),
   selMechanic: document.getElementById("sel-chap-mechanic"),
   selTitle: document.getElementById("sel-chap-title"),
@@ -93,6 +95,7 @@ const ui = {
   bannerSub: document.getElementById("banner-sub"),
 
   modal: document.getElementById("modal-screen"),
+  modalPhotoBg: document.getElementById("modal-photo-bg"),
   modalTag: document.getElementById("modal-tag"),
   modalTitle: document.getElementById("modal-title"),
   modalDesc: document.getElementById("modal-desc"),
@@ -450,9 +453,9 @@ function applyLevelTheme(lvl) {
 }
 
 function showLevelBanner(lvl, endless = false) {
-  ui.bannerYear.textContent = endless ? "ENDLESS NIGHTMARE • 1980s" : `CHAPTER 0${lvl.id}`.replace("010", "10") + ` • ${lvl.year}`;
-  ui.bannerTitle.textContent = endless ? "SURVIVE TIL DAWN" : lvl.title;
-  ui.bannerMechanic.textContent = endless ? "ALL MECHANICS + ALL 5 SLASHERS" : `${lvl.mechanicBadge} • ♪ ${lvl.musicTitle.split(" (")[0]}`;
+  ui.bannerYear.textContent = endless ? "ENDLESS SLAUGHTER • 1980s" : `REEL 0${lvl.id}`.replace("010", "10") + ` • ${lvl.year}`;
+  ui.bannerTitle.textContent = endless ? "BLEED TIL DAWN" : lvl.title;
+  ui.bannerMechanic.textContent = endless ? "ALL TRAPS + ALL 5 SLASHERS" : `${lvl.mechanicBadge} • ♪ ${lvl.musicTitle.split(" (")[0]}`;
   ui.bannerSub.textContent = lvl.subtitle;
   ui.banner.classList.add("visible");
   setTimeout(() => ui.banner.classList.remove("visible"), 3000);
@@ -865,13 +868,14 @@ function finishGameOver() {
   persistProgress();
   const lvl = HORROR_LEVELS[state.levelIdx];
   openModal(
-    "CLAIMED BY THE NIGHT",
-    "YOU WERE CAUGHT",
-    `${state.endless ? "Endless Nightmare" : `Chapter ${lvl.id}: ${lvl.title}`}\nDistance: ${Math.floor(state.distance)}m  •  Score: ${Math.floor(state.score).toLocaleString()}`,
-    "TRY AGAIN",
+    state.endless ? `BUTCHERED AT ${Math.floor(state.distance)}M` : `SLAUGHTERED ON REEL ${lvl.id} • ${lvl.year}`,
+    lvl.deathTitle,
+    `${lvl.deathEpitaph}\nDistance: ${Math.floor(state.distance)}m  •  Body Count Score: ${Math.floor(state.score).toLocaleString()}`,
+    "BLEED AGAIN",
     () => startNewRun(state.levelIdx, state.endless),
-    "CHAPTER SELECT",
-    () => showMainMenu()
+    "MORGUE MENU",
+    () => showMainMenu(),
+    lvl.deathPhoto
   );
 }
 
@@ -888,31 +892,39 @@ function onLevelComplete() {
     state.mode = "LEVEL_CLEAR";
     const nextLvl = HORROR_LEVELS[state.levelIdx + 1];
     openModal(
-      `CHAPTER ${state.levelIdx + 1} SURVIVED`,
-      "ESCAPED THE SLASHER",
-      `Next Chapter: ${nextLvl.title} (${nextLvl.year})\nTwist: ${nextLvl.mechanicBadge}\nMusic: ♪ ${nextLvl.musicTitle}`,
-      `PLAY CHAPTER ${nextLvl.id}`,
+      `REEL ${state.levelIdx + 1} SURVIVED`,
+      "OUTRAN THE BUTCHERY",
+      `Bloodied & breathless, you escaped into the fog.\nNext Tape: ${nextLvl.title} (${nextLvl.year}) • ${nextLvl.mechanicBadge}`,
+      `ENTER REEL ${nextLvl.id}`,
       () => startLevel(state.levelIdx + 1, false),
-      "CHAPTER SELECT",
-      () => showMainMenu()
+      "MORGUE MENU",
+      () => showMainMenu(),
+      "stills/survived.jpg"
     );
   } else {
     Save.data.unlockedLevel = 10;
     persistProgress();
     state.mode = "VICTORY";
     openModal(
-      "DAWN BREAKS • 1989",
-      "THE FINAL GIRL SURVIVED",
-      `All 10 horror chapters & all 5 slashers conquered!\nFinal Score: ${Math.floor(state.score).toLocaleString()}`,
-      "ENTER ENDLESS NIGHT",
+      "DAWN HIGHWAY • 1989",
+      "THE FINAL GIRL LIVES",
+      `Covered in blood, you survived all 10 reels and escaped all 5 slashers!\nFinal Score: ${Math.floor(state.score).toLocaleString()}`,
+      "ENDLESS SLAUGHTER",
       () => startNewRun(9, true),
-      "MAIN MENU",
-      () => showMainMenu()
+      "MORGUE MENU",
+      () => showMainMenu(),
+      "stills/survived.jpg"
     );
   }
 }
 
-function openModal(tag, title, desc, primaryLabel, onPrimary, secondaryLabel, onSecondary) {
+function openModal(tag, title, desc, primaryLabel, onPrimary, secondaryLabel, onSecondary, photoSrc = "stills/death_1.jpg") {
+  ui.modalPhotoBg.src = photoSrc;
+  // Restart Ken Burns slow horror zoom cleanly
+  ui.modalPhotoBg.style.animation = "none";
+  void ui.modalPhotoBg.offsetWidth;
+  ui.modalPhotoBg.style.animation = "kenBurnsHorror 9s ease-out forwards";
+
   ui.modalTag.textContent = tag;
   ui.modalTitle.textContent = title;
   ui.modalDesc.textContent = desc;
@@ -923,32 +935,31 @@ function openModal(tag, title, desc, primaryLabel, onPrimary, secondaryLabel, on
   ui.modal.classList.remove("hidden");
 }
 
-// ---- Boutique Live-Preview Chapter Selector UI ----
+// ---- Photorealistic Gore Plaque & Blood-Splattered 35mm Reel Strip ----
 function selectMenuChapter(idx) {
   state.selectedMenuIdx = idx;
   const lvl = HORROR_LEVELS[idx];
   const unlocked = lvl.id <= Save.data.unlockedLevel;
 
-  // Live-update 3D world behind the glass menu to showcase this level's lighting, sky & props!
   state.levelIdx = idx;
   applyLevelTheme(lvl);
 
-  ui.selCard.style.borderLeftColor = lvl.accentHex;
-  ui.selTag.style.color = lvl.accentHex;
-  ui.selTag.textContent = `CHAPTER ${lvl.id < 10 ? "0" + lvl.id : lvl.id} • ${lvl.year}`;
+  ui.selPhotoImg.src = lvl.thumbPhoto;
+  ui.selPhotoYear.textContent = `${lvl.year} TAPE`;
+  ui.selTag.textContent = `REEL ${lvl.id < 10 ? "0" + lvl.id : lvl.id}`;
   ui.selMechanic.textContent = lvl.mechanicBadge;
   ui.selTitle.textContent = lvl.title;
   ui.selDesc.textContent = lvl.subtitle;
-  ui.selMusic.textContent = lvl.musicTitle;
+  ui.selMusic.textContent = `♪ ${lvl.musicTitle}`;
   ui.selKillers.textContent = lvl.killers.join(" • ");
 
   if (unlocked) {
-    ui.btnPlayLabel.textContent = `RUN CHAPTER ${lvl.id}`;
+    ui.btnPlayLabel.textContent = `ENTER REEL ${lvl.id}`;
     ui.btnPlaySelected.style.opacity = "1";
     ui.btnPlaySelected.onclick = () => startNewRun(idx, false);
   } else {
-    ui.btnPlayLabel.textContent = `LOCKED (CLEAR CH ${lvl.id - 1})`;
-    ui.btnPlaySelected.style.opacity = "0.55";
+    ui.btnPlayLabel.textContent = `SEALED (SURVIVE REEL ${lvl.id - 1})`;
+    ui.btnPlaySelected.style.opacity = "0.62";
     ui.btnPlaySelected.onclick = () => startNewRun(Save.data.unlockedLevel - 1, false);
   }
 
@@ -959,30 +970,32 @@ function selectMenuChapter(idx) {
 
 function renderMenuUI() {
   ui.uiBestScore.textContent = Save.data.highScore.toLocaleString();
-  ui.uiUnlocked.textContent = `${Save.data.unlockedLevel} / 10`;
+  ui.uiUnlocked.textContent = `${Save.data.unlockedLevel}/10`;
   ui.uiVhsTotal.textContent = Save.data.totalVhs.toLocaleString();
 
   ui.chapterStrip.innerHTML = "";
   HORROR_LEVELS.forEach((lvl, idx) => {
     const unlocked = lvl.id <= Save.data.unlockedLevel;
-    const pill = document.createElement("button");
-    pill.className = "chap-pill" + (unlocked ? "" : " locked") + (idx === state.selectedMenuIdx ? " active" : "");
-    pill.style.setProperty("--pill-accent", lvl.accentHex);
+    const card = document.createElement("button");
+    card.className = "photo-reel-card" + (unlocked ? "" : " locked") + (idx === state.selectedMenuIdx ? " active" : "");
 
-    const lockSvg = unlocked
+    const lockIcon = unlocked
       ? `<span>${lvl.year}</span>`
-      : `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
+      : `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
 
-    pill.innerHTML = `
-      <div class="cp-num"><span>CH ${lvl.id}</span>${lockSvg}</div>
-      <div class="cp-name">${lvl.title}</div>
+    card.innerHTML = `
+      <img src="${lvl.thumbPhoto}" alt="${lvl.title}" />
+      <div class="prc-content">
+        <div class="prc-top"><span>REEL ${lvl.id}</span>${lockIcon}</div>
+        <div class="prc-title">${lvl.title}</div>
+      </div>
     `;
-    pill.onclick = () => {
+    card.onclick = () => {
       audio.init();
       audio.setTrack(0);
       selectMenuChapter(idx);
     };
-    ui.chapterStrip.appendChild(pill);
+    ui.chapterStrip.appendChild(card);
   });
 
   selectMenuChapter(state.selectedMenuIdx);
@@ -1005,8 +1018,8 @@ function updateHud() {
 
   ui.hudLevel.textContent = state.endless
     ? `ENDLESS • ${Math.floor(state.distance)}m`
-    : `CH ${lvl.id} • ${lvl.title}`;
-  ui.hudDistPct.textContent = state.endless ? "SURVIVE" : `${Math.floor(prog * 100)}%`;
+    : `REEL ${lvl.id} • ${lvl.title}`;
+  ui.hudDistPct.textContent = state.endless ? "BLEED" : `${Math.floor(prog * 100)}%`;
   ui.hudProgFill.style.width = `${(prog * 100).toFixed(1)}%`;
   ui.hudScore.textContent = Math.floor(state.score).toLocaleString();
 
@@ -1016,7 +1029,7 @@ function updateHud() {
 
   const adrenPct = Math.min(100, Math.floor(state.adrenaline));
   ui.hudAdrenFill.style.width = `${adrenPct}%`;
-  ui.adrenLabel.textContent = adrenPct >= 100 ? "STROBE READY (2x TAP)" : `FLASHLIGHT STROBE • ${adrenPct}%`;
+  ui.adrenLabel.textContent = adrenPct >= 100 ? "STROBE ARMED (2x TAP)" : `ADRENALINE STROBE • ${adrenPct}%`;
   ui.adrenBtn.classList.toggle("ready", adrenPct >= 100);
 
   if (lvl.mechanic === "BLACKOUT_BATTERY") {
@@ -1039,21 +1052,23 @@ ui.pauseBtn.onclick = () => {
   if (state.mode === "PLAYING") {
     state.mode = "PAUSED";
     audio.pause();
+    const lvl = HORROR_LEVELS[state.levelIdx];
     openModal(
-      "GAME PAUSED",
-      "HOLD YOUR BREATH",
-      "Footsteps echo through the fog behind you...",
-      "RESUME NIGHTMARE",
+      `REEL ${lvl.id} PAUSED`,
+      "HIDE IN THE SHADOWS",
+      "Their blades are dripping in the dark right behind you...",
+      "KEEP RUNNING",
       () => {
         ui.modal.classList.add("hidden");
         state.mode = "PLAYING";
         audio.resume();
       },
-      "CHAPTER SELECT",
+      "MORGUE MENU",
       () => {
         audio.resume();
         showMainMenu();
-      }
+      },
+      lvl.deathPhoto
     );
   }
 };

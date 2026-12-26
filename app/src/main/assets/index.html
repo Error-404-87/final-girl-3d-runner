@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Final Girl 3D: Cinematic Edition</title>
+  <title>Final Girl 3D: Grindhouse Gore Edition</title>
   <script type="importmap">
     {
       "imports": {
@@ -38,13 +38,13 @@
     }
 
     :root {
-      --accent: #f43f5e;
-      --crimson: #e11d48;
-      --glass: rgba(8, 11, 19, 0.72);
-      --glass-strong: rgba(7, 10, 18, 0.88);
-      --border-subtle: rgba(255, 255, 255, 0.13);
-      --gold: #fbbf24;
-      --cyan: #38bdf8;
+      --blood-fresh: #b80717;
+      --blood-bright: #dc1428;
+      --blood-coag: #420208;
+      --blood-black: #170103;
+      --bone: #e5dccb;
+      --rust: #522314;
+      --gold-dirty: #d49b37;
     }
 
     * {
@@ -61,9 +61,9 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #03050a;
-      color: #f8fafc;
-      font-family: "Rajdhani", system-ui, sans-serif;
+      background: #050102;
+      color: var(--bone);
+      font-family: "Rajdhani", sans-serif;
     }
 
     #canvas-container {
@@ -72,33 +72,29 @@
       z-index: 1;
     }
 
-    /* 35mm Panavision Anamorphic Vignette + Subtle Film Scanlines */
+    /* Gritty 35mm Grindhouse Film Scratch & Dried-Blood Edge Vignette */
     #cinema-overlay {
       position: fixed;
       inset: 0;
       z-index: 2;
       pointer-events: none;
       background:
-        radial-gradient(circle at 50% 44%, transparent 50%, rgba(2, 4, 10, 0.78) 100%),
-        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.012) 0px, rgba(255, 255, 255, 0.012) 1px, transparent 1px, transparent 3px);
+        radial-gradient(circle at 50% 44%, transparent 48%, rgba(28, 1, 4, 0.58) 82%, rgba(5, 0, 1, 0.92) 100%),
+        repeating-linear-gradient(90deg, rgba(255,255,255,0.008) 0px, transparent 2px, transparent 90px);
     }
 
-    /* Level 2 Dream-Realm Boil Overlay */
     #dream-overlay {
       position: fixed;
       inset: 0;
       z-index: 3;
       pointer-events: none;
       opacity: 0;
-      transition: opacity 0.45s ease;
-      background: radial-gradient(circle at 50% 50%, transparent 35%, rgba(190, 18, 60, 0.42) 100%);
+      transition: opacity 0.4s ease;
+      background: radial-gradient(circle at 50% 50%, transparent 30%, rgba(175, 8, 28, 0.52) 100%);
       mix-blend-mode: screen;
     }
-    #dream-overlay.active {
-      opacity: 1;
-    }
+    #dream-overlay.active { opacity: 1; }
 
-    /* Chaser Proximity Heartbeat Border */
     #chase-warning {
       position: fixed;
       inset: 0;
@@ -109,11 +105,11 @@
     }
     #chase-warning.visible {
       opacity: 1;
-      animation: heartbeatEdge 0.52s infinite alternate;
+      animation: pulseArtery 0.48s infinite alternate;
     }
-    @keyframes heartbeatEdge {
-      from { box-shadow: inset 0 0 38px rgba(225, 29, 72, 0.40); }
-      to   { box-shadow: inset 0 0 88px rgba(255, 18, 52, 0.90); }
+    @keyframes pulseArtery {
+      from { box-shadow: inset 0 0 45px rgba(160, 0, 18, 0.55); }
+      to   { box-shadow: inset 0 0 105px rgba(235, 10, 30, 0.96); }
     }
 
     #blood-flash {
@@ -121,7 +117,10 @@
       inset: 0;
       z-index: 5;
       pointer-events: none;
-      background: radial-gradient(circle, rgba(190, 10, 30, 0.22), rgba(145, 0, 18, 0.88));
+      background:
+        radial-gradient(circle at 35% 30%, rgba(210, 8, 24, 0.85) 0%, transparent 38%),
+        radial-gradient(circle at 72% 62%, rgba(190, 5, 18, 0.90) 0%, transparent 42%),
+        radial-gradient(circle, rgba(140, 0, 12, 0.45), rgba(85, 0, 8, 0.95));
       opacity: 0;
       transition: opacity 0.12s ease;
     }
@@ -129,7 +128,19 @@
 
     .hidden { display: none !important; }
 
-    /* ==================== BOUTIQUE AAA HORROR MAIN MENU ==================== */
+    /* ==================== DRIPPING ARTERIAL BLOOD SVG HEADER ==================== */
+    .blood-drip-top {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 58px;
+      pointer-events: none;
+      z-index: 2;
+      filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.9));
+    }
+
+    /* ==================== GRINDHOUSE GORE MAIN MENU ==================== */
     #menu-screen {
       position: fixed;
       inset: 0;
@@ -137,298 +148,419 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: calc(env(safe-area-inset-top, 30px) + 14px) 18px calc(env(safe-area-inset-bottom, 18px) + 16px);
-      /* Transparent center window lets live HDR 3D preview & storm sky shine right behind the glass UI! */
+      padding: calc(env(safe-area-inset-top, 28px) + 18px) 14px calc(env(safe-area-inset-bottom, 16px) + 14px);
       background:
         linear-gradient(180deg,
-          rgba(3, 5, 11, 0.86) 0%,
-          rgba(3, 5, 11, 0.22) 32%,
-          rgba(3, 5, 11, 0.45) 54%,
-          rgba(3, 5, 11, 0.94) 80%,
-          rgba(3, 5, 11, 0.99) 100%);
+          rgba(12, 1, 3, 0.94) 0%,
+          rgba(18, 2, 4, 0.25) 26%,
+          rgba(18, 2, 4, 0.35) 44%,
+          rgba(14, 2, 4, 0.94) 72%,
+          rgba(6, 0, 1, 0.99) 100%),
+        url("textures/poster.jpg") center top / cover no-repeat;
     }
 
-    .brand-header {
-      text-align: center;
+    .slasher-header {
       position: relative;
-    }
-    .eyebrow-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 4px 14px;
-      border-radius: 999px;
-      background: linear-gradient(90deg, rgba(225, 29, 72, 0.18), rgba(225, 29, 72, 0.32), rgba(225, 29, 72, 0.18));
-      border: 1px solid rgba(251, 113, 133, 0.42);
-      color: #fda4af;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 3px;
-      text-transform: uppercase;
-      box-shadow: 0 0 24px rgba(225, 29, 72, 0.25);
-    }
-    .eyebrow-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #f43f5e;
-      box-shadow: 0 0 8px #f43f5e;
+      z-index: 3;
+      text-align: center;
     }
 
-    .logo-title {
-      margin-top: 8px;
+    .grindhouse-stamp {
+      display: inline-block;
+      padding: 3px 16px;
+      background: linear-gradient(90deg, #290105, #7f0612, #290105);
+      border-top: 2px solid #dc1428;
+      border-bottom: 2px solid #7f0612;
+      clip-path: polygon(4% 0%, 97% 0%, 100% 50%, 96% 100%, 3% 100%, 0% 50%);
+      font-family: "BebasNeue", sans-serif;
+      font-size: 13px;
+      letter-spacing: 3.5px;
+      color: #fecdd3;
+      text-shadow: 0 2px 4px #000;
+    }
+
+    .blood-logo {
+      margin-top: 6px;
       font-family: "Cinzel", serif;
-      font-size: 42px;
+      font-size: 44px;
       font-weight: 800;
       letter-spacing: 3px;
-      line-height: 0.98;
-      background: linear-gradient(180deg, #ffffff 15%, #fecdd3 68%, #f43f5e 100%);
+      line-height: 0.96;
+      background: linear-gradient(180deg, #f5efe6 10%, #ef4444 58%, #7f0511 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
-      filter: drop-shadow(0 6px 22px rgba(225, 29, 72, 0.65)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.95));
+      filter: drop-shadow(0 5px 0px #240104) drop-shadow(0 10px 22px rgba(200, 8, 24, 0.85));
     }
 
-    .logo-sub {
-      margin-top: 4px;
+    .tagline-scrawl {
+      margin-top: 3px;
       font-family: "BebasNeue", sans-serif;
-      font-size: 16px;
+      font-size: 15px;
       letter-spacing: 4.5px;
-      color: #cbd5e1;
-      text-shadow: 0 2px 10px #000;
+      color: #fca5a5;
+      text-shadow: 0 2px 8px #000;
     }
 
-    .profile-ribbon {
-      margin: 10px auto 0;
+    /* Rusted Butcher Tag Telemetry Bar (Skinned with gore_ui.jpg) */
+    .morgue-tally {
+      margin: 8px auto 0;
       display: inline-flex;
       align-items: center;
       gap: 14px;
-      padding: 6px 16px;
-      border-radius: 999px;
-      background: rgba(10, 14, 24, 0.72);
-      border: 1px solid var(--border-subtle);
-      backdrop-filter: blur(12px);
+      padding: 6px 20px;
+      background:
+        linear-gradient(rgba(18, 2, 4, 0.76), rgba(10, 1, 2, 0.84)),
+        url("stills/gore_ui.jpg") center / cover;
+      border: 1.5px solid #6e0913;
+      clip-path: polygon(3% 0%, 98% 4%, 100% 88%, 96% 100%, 2% 96%, 0% 14%);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.9), inset 0 0 16px rgba(180, 8, 22, 0.45);
       font-size: 12px;
       font-weight: 700;
       letter-spacing: 1.4px;
-      color: #e2e8f0;
+      color: #d6cbb9;
     }
-    .profile-ribbon strong {
-      color: var(--gold);
+    .morgue-tally strong {
       font-family: "BebasNeue", sans-serif;
-      font-size: 15px;
+      font-size: 16px;
+      color: #ff2e43;
       letter-spacing: 1.5px;
     }
 
-    /* Bottom Dock: Featured Chapter Card + Horizontal Chapter Carousel + Primary CTAs */
-    .menu-dock {
+    /* ==================== PHOTOREALISTIC GORE PLAQUE & POLAROID REELS ==================== */
+    .menu-gore-dock {
+      position: relative;
+      z-index: 3;
       display: flex;
       flex-direction: column;
-      gap: 11px;
+      gap: 10px;
     }
 
-    /* Selected Chapter Showcase Spotlight Card */
-    #selected-chapter-card {
+    /* Main Photorealistic Skulls, Severed-Fingers, Chains & Blood Plaque! */
+    #gore-feature-plaque {
       position: relative;
-      background: linear-gradient(145deg, rgba(15, 20, 34, 0.88), rgba(8, 10, 18, 0.95));
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-left: 3px solid var(--accent);
-      border-radius: 18px;
-      padding: 14px 16px;
-      backdrop-filter: blur(16px);
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+      padding: 13px 14px 12px;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(16, 3, 5, 0.58) 28%, rgba(10, 1, 3, 0.84) 100%),
+        url("stills/gore_ui.jpg") center / cover no-repeat;
+      border: 2px solid #6b0711;
+      clip-path: polygon(
+        0% 3%, 3% 0%, 48% 1%, 51% 4%, 54% 0%, 97% 1%, 100% 4%,
+        99% 95%, 96% 100%, 32% 99%, 29% 96%, 26% 100%, 3% 99%, 0% 95%
+      );
+      box-shadow:
+        0 18px 42px rgba(0, 0, 0, 0.95),
+        inset 0 0 32px rgba(155, 6, 18, 0.55);
     }
-    .chap-top-row {
-      display: flex;
-      justify-content: space-between;
+
+    .gore-plaque-grid {
+      display: grid;
+      grid-template-columns: 122px 1fr;
+      gap: 12px;
       align-items: center;
-      gap: 8px;
+    }
+
+    /* Torn Blood-Splattered Crime-Scene Photo Frame inside Plaque */
+    .crime-photo-wrap {
+      position: relative;
+      width: 122px;
+      height: 104px;
+      padding: 4px;
+      background: #cbbba2;
+      transform: rotate(-2.2deg);
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.95);
+      clip-path: polygon(0% 2%, 98% 0%, 100% 96%, 84% 100%, 2% 98%);
+    }
+    .crime-photo-wrap::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 84% 18%, rgba(155, 6, 16, 0.82) 0%, rgba(120, 3, 10, 0.65) 16%, transparent 28%),
+        radial-gradient(circle at 14% 86%, rgba(145, 4, 14, 0.78) 0%, transparent 26%),
+        linear-gradient(180deg, transparent 55%, rgba(65, 0, 6, 0.75) 100%);
+      pointer-events: none;
+    }
+    #sel-photo-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: contrast(1.12) saturate(1.15);
+      display: block;
+    }
+    .photo-tape-label {
+      position: absolute;
+      bottom: 4px;
+      left: 6px;
+      z-index: 2;
+      font-family: "BebasNeue", sans-serif;
+      font-size: 12px;
+      letter-spacing: 1.8px;
+      color: #fecdd3;
+      text-shadow: 0 1px 4px #000;
+    }
+
+    .gore-info-col {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .gore-eyebrow-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
     }
     #sel-chap-tag {
       font-family: "BebasNeue", sans-serif;
       font-size: 14px;
       letter-spacing: 2.2px;
-      color: var(--accent);
+      color: #ff3347;
+      text-shadow: 0 2px 4px #000;
     }
+    /* Jagged Slash-Cut Blood Ribbon instead of SaaS pill! */
     #sel-chap-mechanic {
-      padding: 2px 9px;
-      border-radius: 6px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      font-size: 10.5px;
-      font-weight: 700;
-      letter-spacing: 1.2px;
-      color: #f8fafc;
-      text-transform: uppercase;
-    }
-    #sel-chap-title {
+      padding: 2px 10px;
+      background: linear-gradient(90deg, #5c040c, #990917);
+      border: 1px solid #ef4444;
+      clip-path: polygon(6% 0%, 100% 0%, 94% 100%, 0% 100%);
       font-family: "BebasNeue", sans-serif;
-      font-size: 26px;
-      letter-spacing: 1.8px;
-      color: #ffffff;
-      margin-top: 2px;
-      line-height: 1.05;
+      font-size: 12px;
+      letter-spacing: 1.6px;
+      color: #fff1f2;
     }
+
+    #sel-chap-title {
+      font-family: "Cinzel", serif;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #f7efe4;
+      text-shadow: 0 3px 8px #000;
+      line-height: 1.12;
+    }
+
     #sel-chap-desc {
-      font-size: 12.5px;
-      color: #cbd5e1;
-      margin-top: 2px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #e2d6c5;
+      text-shadow: 0 1px 4px #000;
+      line-height: 1.28;
     }
-    .chap-meta-row {
+
+    .gore-meta-strip {
+      margin-top: 4px;
+      padding-top: 5px;
+      border-top: 1px dashed rgba(220, 20, 40, 0.45);
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-top: 8px;
-      padding-top: 8px;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      gap: 6px;
       font-size: 11px;
-      color: #94a3b8;
+      font-weight: 700;
+      color: #fca5a5;
     }
-    .music-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      color: #bae6fd;
-      font-weight: 600;
+    #sel-chap-music {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #fde68a;
+    }
+    #sel-chap-killers {
+      font-family: "BebasNeue", sans-serif;
+      font-size: 12.5px;
+      letter-spacing: 1.2px;
+      color: #ff4d5e;
+      flex-shrink: 0;
     }
 
-    /* Horizontal Swipeable Film-Reel Chapter Strip */
+    /* ==================== HORIZONTAL BLOOD-STAINED PHOTO REEL STRIP ==================== */
     #chapter-strip {
       display: flex;
-      gap: 8px;
+      gap: 10px;
       overflow-x: auto;
-      padding: 2px 2px 6px;
+      padding: 4px 4px 8px;
       touch-action: pan-x;
       scrollbar-width: none;
     }
     #chapter-strip::-webkit-scrollbar { display: none; }
 
-    .chap-pill {
+    .photo-reel-card {
       touch-action: manipulation;
+      position: relative;
       flex: 0 0 auto;
-      min-width: 108px;
-      padding: 8px 11px;
-      border-radius: 12px;
-      background: rgba(13, 18, 30, 0.80);
-      border: 1px solid rgba(255, 255, 255, 0.11);
-      color: #cbd5e1;
-      text-align: left;
+      width: 118px;
+      height: 76px;
+      border: 2px solid #4a060d;
+      background: #0d0204;
+      overflow: hidden;
       cursor: pointer;
-      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+      clip-path: polygon(0% 4%, 96% 0%, 100% 94%, 4% 100%);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.9);
+      transition: transform 0.16s ease, border-color 0.16s ease;
     }
-    .chap-pill.active {
-      background: linear-gradient(145deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.98));
-      border-color: var(--pill-accent, #f43f5e);
-      box-shadow: 0 0 16px rgba(244, 63, 94, 0.28);
-      transform: translateY(-2px);
-      color: #ffffff;
+    .photo-reel-card img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: brightness(0.75) contrast(1.18);
+      transition: transform 0.25s ease, filter 0.2s ease;
     }
-    .chap-pill.locked {
-      opacity: 0.45;
+    .photo-reel-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background:
+        radial-gradient(circle at 85% 15%, rgba(175, 6, 20, 0.72) 0%, transparent 32%),
+        linear-gradient(180deg, rgba(15, 0, 3, 0.15) 0%, rgba(12, 0, 2, 0.92) 100%);
     }
-    .cp-num {
+    .photo-reel-card.active {
+      border-color: #ff243b;
+      transform: translateY(-3px) scale(1.04);
+      box-shadow: 0 0 20px rgba(225, 16, 38, 0.75);
+    }
+    .photo-reel-card.active img {
+      filter: brightness(0.98) contrast(1.2);
+      transform: scale(1.07);
+    }
+    .photo-reel-card.locked img {
+      filter: grayscale(0.85) brightness(0.32);
+    }
+
+    .prc-content {
+      position: relative;
+      z-index: 2;
+      height: 100%;
+      padding: 5px 7px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-align: left;
+    }
+    .prc-top {
       display: flex;
       justify-content: space-between;
       align-items: center;
       font-family: "BebasNeue", sans-serif;
-      font-size: 13px;
+      font-size: 12px;
       letter-spacing: 1.5px;
-      color: var(--pill-accent, #f43f5e);
+      color: #ff3b4e;
+      text-shadow: 0 1px 4px #000;
     }
-    .cp-name {
-      font-size: 11.5px;
-      font-weight: 700;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      margin-top: 2px;
+    .prc-title {
+      font-family: "BebasNeue", sans-serif;
+      font-size: 13.5px;
+      letter-spacing: 1px;
+      line-height: 1.02;
+      color: #f5efe6;
+      text-shadow: 0 2px 6px #000;
     }
 
-    /* Gesture Legend Bar */
-    .gesture-bar {
+    /* Rusted Blade Controls Strip */
+    .butcher-controls-strip {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
-      background: rgba(10, 14, 24, 0.76);
-      border: 1px solid var(--border-subtle);
-      border-radius: 12px;
-      padding: 8px 8px;
+      gap: 4px;
+      padding: 6px 8px;
+      background:
+        linear-gradient(rgba(14, 2, 4, 0.84), rgba(8, 1, 2, 0.92)),
+        url("stills/gore_ui.jpg") center / cover;
+      border: 1px solid #590710;
+      clip-path: polygon(1% 0%, 99% 2%, 100% 96%, 98% 100%, 0% 98%);
       text-align: center;
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 700;
-      letter-spacing: 0.6px;
-      color: #cbd5e1;
-      backdrop-filter: blur(10px);
+      color: #d6cbb9;
     }
-    .gesture-bar span b {
+    .butcher-controls-strip b {
       display: block;
       font-family: "BebasNeue", sans-serif;
       font-size: 13px;
       letter-spacing: 1.4px;
-      color: var(--cyan);
+      color: #ef4444;
     }
 
-    .cta-grid {
+    /* Brutal Blood-Drenched Machete CTA Buttons */
+    .cta-butcher-row {
       display: grid;
       grid-template-columns: 1.45fr 1fr;
       gap: 10px;
     }
 
-    .btn-crimson, .btn-slate {
+    .btn-blood-blade, .btn-rusted-iron {
       touch-action: manipulation;
+      position: relative;
       border: none;
-      border-radius: 14px;
-      padding: 14px 16px;
+      padding: 14px 14px;
       font-family: "BebasNeue", sans-serif;
-      font-size: 20px;
-      letter-spacing: 2.2px;
+      font-size: 21px;
+      letter-spacing: 2.6px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      transition: transform 0.12s ease, box-shadow 0.15s ease;
+      transition: transform 0.1s ease;
     }
-    .btn-crimson:active, .btn-slate:active { transform: scale(0.97); }
-    .btn-crimson {
-      background: linear-gradient(135deg, #f43f5e 0%, #be123c 55%, #881337 100%);
-      color: #ffffff;
-      box-shadow: 0 8px 26px rgba(225, 29, 72, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.28);
-    }
-    .btn-slate {
-      background: rgba(20, 27, 45, 0.88);
-      color: #e2e8f0;
-      border: 1px solid rgba(148, 163, 184, 0.32);
+    .btn-blood-blade:active, .btn-rusted-iron:active { transform: scale(0.96); }
+
+    .btn-blood-blade {
+      background:
+        radial-gradient(circle at 20% 20%, rgba(255, 45, 65, 0.45), transparent 55%),
+        linear-gradient(180deg, #b80717 0%, #6e030c 60%, #3b0106 100%);
+      color: #fff5f5;
+      border: 2px solid #ef4444;
+      clip-path: polygon(3% 0%, 100% 0%, 96% 100%, 0% 100%);
+      box-shadow: 0 8px 26px rgba(185, 7, 23, 0.72), inset 0 1px 0 rgba(255, 190, 190, 0.35);
+      text-shadow: 0 2px 6px #000;
     }
 
-    /* ==================== IN-GAME CINEMATIC HUD ==================== */
+    .btn-rusted-iron {
+      background:
+        linear-gradient(rgba(22, 6, 8, 0.80), rgba(10, 2, 4, 0.92)),
+        url("stills/gore_ui.jpg") center / cover;
+      color: #e5dccb;
+      border: 1.5px solid #78291d;
+      clip-path: polygon(4% 0%, 100% 3%, 96% 100%, 0% 97%);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.85);
+      text-shadow: 0 2px 6px #000;
+    }
+
+    /* ==================== VISCERAL BLOOD & IRON IN-GAME HUD ==================== */
     #hud {
       position: fixed;
       inset: 0;
       z-index: 7;
       pointer-events: none;
-      padding: calc(env(safe-area-inset-top, 32px) + 12px) 16px calc(env(safe-area-inset-bottom, 18px) + 16px);
+      padding: calc(env(safe-area-inset-top, 30px) + 10px) 14px calc(env(safe-area-inset-bottom, 16px) + 14px);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
     }
 
-    .hud-header {
+    .hud-top-bar {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
       gap: 10px;
     }
 
-    .hud-chapter-card {
-      background: var(--glass);
-      border: 1px solid var(--border-subtle);
-      border-radius: 16px;
-      padding: 10px 13px;
-      min-width: 204px;
-      backdrop-filter: blur(12px);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    /* Jagged Gore-Skinned Chapter & Arterial Blood Progress Plaque */
+    .hud-gore-plaque {
+      min-width: 208px;
+      max-width: 235px;
+      padding: 9px 13px 10px;
+      background:
+        linear-gradient(rgba(14, 2, 4, 0.78), rgba(8, 1, 2, 0.88)),
+        url("stills/gore_ui.jpg") center / cover;
+      border: 1.5px solid #7a0915;
+      clip-path: polygon(0% 4%, 97% 0%, 100% 92%, 94% 100%, 2% 97%);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.85);
     }
-    .hud-chap-top {
+    .hud-chap-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -437,152 +569,156 @@
     #hud-level {
       font-family: "BebasNeue", sans-serif;
       font-size: 15px;
-      letter-spacing: 1.8px;
-      color: #f8fafc;
+      letter-spacing: 1.6px;
+      color: #f5efe6;
+      text-shadow: 0 2px 4px #000;
     }
     #hud-dist-pct {
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--accent);
+      font-family: "BebasNeue", sans-serif;
+      font-size: 14px;
+      letter-spacing: 1px;
+      color: #ff3347;
     }
-    .prog-rail {
+
+    /* Arterial Coagulated Blood Reservoir Bar */
+    .artery-trough {
       width: 100%;
-      height: 5px;
-      background: rgba(255, 255, 255, 0.12);
-      border-radius: 99px;
-      margin-top: 6px;
+      height: 8px;
+      background: #1c0205;
+      border: 1px solid #59060f;
+      margin-top: 5px;
+      position: relative;
       overflow: hidden;
     }
     #hud-prog-fill {
       width: 0%;
       height: 100%;
-      background: var(--accent);
-      border-radius: 99px;
-      box-shadow: 0 0 10px var(--accent);
+      background: linear-gradient(90deg, #5c030b, #dc1428, #ff3b4e);
+      box-shadow: 0 0 12px #dc1428;
       transition: width 0.1s linear;
     }
+
     #hud-music-now {
-      margin-top: 6px;
+      margin-top: 5px;
       font-size: 10.5px;
-      font-weight: 600;
-      color: #94a3b8;
-      letter-spacing: 0.5px;
+      font-weight: 700;
+      color: #d6b899;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
-    /* Level 4 Blackout Flashlight Battery Bar */
     #battery-panel {
-      margin-top: 7px;
-      padding-top: 6px;
-      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      margin-top: 6px;
+      padding-top: 5px;
+      border-top: 1px dashed rgba(251, 146, 60, 0.4);
     }
     .bat-label {
       display: flex;
       justify-content: space-between;
       font-size: 10px;
       font-weight: 700;
-      letter-spacing: 1px;
       color: #fb923c;
     }
     .bat-rail {
       width: 100%;
-      height: 5px;
-      background: rgba(255, 255, 255, 0.12);
-      border-radius: 99px;
+      height: 6px;
+      background: #1c0902;
+      border: 1px solid #7c2d12;
       margin-top: 3px;
-      overflow: hidden;
     }
     #bat-fill {
       width: 100%;
       height: 100%;
-      background: linear-gradient(90deg, #ea580c, #fde047);
+      background: linear-gradient(90deg, #c2410c, #fde047);
     }
 
-    .hud-right-stack {
+    .hud-right-gore {
       display: flex;
       flex-direction: column;
       align-items: flex-end;
-      gap: 8px;
+      gap: 7px;
     }
 
-    .score-vitals-box {
-      background: var(--glass);
-      border: 1px solid var(--border-subtle);
-      border-radius: 16px;
-      padding: 8px 14px;
+    .hud-vitals-plaque {
+      padding: 7px 14px 9px;
+      background:
+        linear-gradient(rgba(14, 2, 4, 0.78), rgba(8, 1, 2, 0.88)),
+        url("stills/gore_ui.jpg") right center / cover;
+      border: 1.5px solid #7a0915;
+      clip-path: polygon(4% 0%, 100% 3%, 97% 100%, 0% 94%);
       text-align: right;
-      backdrop-filter: blur(12px);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.85);
     }
     #hud-score {
       font-family: "BebasNeue", sans-serif;
-      font-size: 28px;
+      font-size: 29px;
       letter-spacing: 1.5px;
-      line-height: 1;
-      color: #ffffff;
+      line-height: 0.95;
+      color: #fff1f2;
+      text-shadow: 0 2px 8px #7f0511;
     }
     .hearts-row {
       display: flex;
       justify-content: flex-end;
-      gap: 5px;
+      gap: 6px;
       margin-top: 4px;
     }
     .heart-svg {
-      width: 17px;
-      height: 17px;
-      fill: #f43f5e;
-      filter: drop-shadow(0 0 6px rgba(244, 63, 94, 0.75));
-      transition: opacity 0.2s ease, transform 0.2s ease;
+      width: 19px;
+      height: 21px;
+      fill: #dc1428;
+      filter: drop-shadow(0 2px 6px rgba(220, 20, 40, 0.9));
+      transition: transform 0.2s ease, opacity 0.2s ease;
     }
     .heart-svg.lost {
-      fill: rgba(148, 163, 184, 0.22);
+      fill: #29080c;
       filter: none;
-      transform: scale(0.84);
+      opacity: 0.45;
+      transform: scale(0.82);
     }
 
     .hud-controls {
       display: flex;
-      gap: 8px;
+      gap: 7px;
       pointer-events: auto;
     }
-    .svg-icon-btn {
+    .gore-icon-btn {
       touch-action: manipulation;
       width: 42px;
       height: 42px;
-      border-radius: 13px;
-      border: 1px solid var(--border-subtle);
-      background: var(--glass);
-      backdrop-filter: blur(12px);
-      color: #f8fafc;
+      background:
+        linear-gradient(rgba(18, 3, 5, 0.82), rgba(8, 1, 2, 0.92)),
+        url("stills/gore_ui.jpg") center / cover;
+      border: 1.5px solid #7a0915;
+      clip-path: polygon(8% 0%, 100% 6%, 92% 100%, 0% 94%);
+      color: #f5efe6;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
     }
-    .svg-icon-btn svg {
+    .gore-icon-btn svg {
       width: 20px;
       height: 20px;
       stroke: currentColor;
       fill: none;
-      stroke-width: 2;
+      stroke-width: 2.2;
       stroke-linecap: round;
       stroke-linejoin: round;
     }
 
-    /* Center Dynamic Turn / Mechanic Alert Prompt */
     #turn-prompt {
       align-self: center;
-      padding: 10px 22px;
-      border-radius: 999px;
-      background: rgba(6, 24, 14, 0.86);
-      border: 1.5px solid #4ade80;
-      box-shadow: 0 0 28px rgba(74, 222, 128, 0.55);
+      padding: 10px 24px;
+      background: linear-gradient(90deg, #2b0206, #880815, #2b0206);
+      border: 2px solid #ff3b4e;
+      clip-path: polygon(5% 0%, 95% 0%, 100% 50%, 95% 100%, 5% 100%, 0% 50%);
+      box-shadow: 0 0 32px rgba(225, 20, 45, 0.85);
       font-family: "BebasNeue", sans-serif;
-      font-size: 24px;
+      font-size: 25px;
       letter-spacing: 3px;
-      color: #bbf7d0;
+      color: #fff1f2;
       opacity: 0;
       transform: scale(0.9);
       transition: opacity 0.18s ease, transform 0.18s ease;
@@ -592,7 +728,6 @@
       transform: scale(1);
     }
 
-    /* Bottom Strobe / Adrenaline Arc Pill */
     .hud-footer {
       display: flex;
       justify-content: center;
@@ -602,12 +737,14 @@
       touch-action: manipulation;
       position: relative;
       overflow: hidden;
-      width: 248px;
+      width: 256px;
       height: 46px;
-      border-radius: 999px;
-      border: 1px solid rgba(56, 189, 248, 0.40);
-      background: var(--glass-strong);
-      color: #bae6fd;
+      border: 1.5px solid #8c1d28;
+      background:
+        linear-gradient(rgba(15, 3, 5, 0.86), rgba(8, 1, 3, 0.94)),
+        url("stills/gore_ui.jpg") center / cover;
+      clip-path: polygon(4% 0%, 96% 0%, 100% 50%, 96% 100%, 4% 100%, 0% 50%);
+      color: #f5efe6;
       font-family: "BebasNeue", sans-serif;
       font-size: 17px;
       letter-spacing: 2.4px;
@@ -615,14 +752,13 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
-      backdrop-filter: blur(12px);
-      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.6);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.85);
     }
     #hud-adren-fill {
       position: absolute;
       inset: 0 auto 0 0;
       width: 35%;
-      background: linear-gradient(90deg, rgba(2, 132, 199, 0.55), rgba(56, 189, 248, 0.82));
+      background: linear-gradient(90deg, rgba(135, 6, 20, 0.85), rgba(225, 29, 72, 0.92));
       z-index: 0;
       transition: width 0.14s ease;
     }
@@ -631,115 +767,164 @@
       z-index: 1;
     }
     #adren-btn.ready {
-      border-color: #7dd3fc;
-      color: #ffffff;
-      box-shadow: 0 0 28px rgba(56, 189, 248, 0.85);
-      animation: pulseStrobe 0.55s infinite alternate;
+      border-color: #ff4d5e;
+      box-shadow: 0 0 30px rgba(235, 20, 45, 0.95);
+      animation: pulseBlade 0.5s infinite alternate;
     }
-    @keyframes pulseStrobe {
+    @keyframes pulseBlade {
       from { transform: scale(1); }
-      to   { transform: scale(1.045); }
+      to   { transform: scale(1.05); }
     }
 
-    /* Cinematic Chapter Title Card Overlay */
+    /* ==================== GRINDHOUSE CHAPTER INTRO TITLE SLATE ==================== */
     #level-banner {
       position: fixed;
-      top: 23%;
-      left: 18px;
-      right: 18px;
+      top: 21%;
+      left: 16px;
+      right: 16px;
       z-index: 8;
       text-align: center;
       pointer-events: none;
       opacity: 0;
-      transform: translateY(12px);
-      transition: opacity 0.45s ease, transform 0.45s ease;
+      transform: scale(0.94);
+      transition: opacity 0.4s ease, transform 0.4s ease;
     }
     #level-banner.visible {
       opacity: 1;
-      transform: translateY(0);
+      transform: scale(1);
+    }
+    .banner-gore-box {
+      display: inline-block;
+      padding: 14px 24px;
+      background:
+        radial-gradient(circle, rgba(20, 2, 4, 0.75), rgba(8, 0, 2, 0.94)),
+        url("stills/gore_ui.jpg") center / cover;
+      border: 2px solid #990917;
+      clip-path: polygon(3% 0%, 98% 2%, 100% 95%, 96% 100%, 1% 98%, 0% 6%);
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.95);
     }
     #banner-year {
       font-family: "BebasNeue", sans-serif;
       font-size: 15px;
       letter-spacing: 4px;
-      color: var(--accent);
+      color: #ff3b4e;
     }
     #banner-title {
       font-family: "Cinzel", serif;
-      font-size: 30px;
+      font-size: 27px;
       font-weight: 800;
-      letter-spacing: 2.5px;
-      margin-top: 4px;
-      color: #ffffff;
-      text-shadow: 0 6px 24px rgba(0, 0, 0, 0.95);
+      letter-spacing: 2px;
+      margin-top: 2px;
+      color: #fff5f5;
+      text-shadow: 0 4px 16px #000;
     }
     #banner-mechanic {
       display: inline-block;
-      margin-top: 8px;
-      padding: 3px 12px;
-      border-radius: 999px;
-      background: rgba(15, 23, 42, 0.82);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 1.8px;
-      color: #fde047;
+      margin-top: 7px;
+      padding: 2px 12px;
+      background: #6e040e;
+      border: 1px solid #ef4444;
+      clip-path: polygon(5% 0%, 100% 0%, 95% 100%, 0% 100%);
+      font-family: "BebasNeue", sans-serif;
+      font-size: 13px;
+      letter-spacing: 2px;
+      color: #fde68a;
     }
     #banner-sub {
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 600;
-      color: #e2e8f0;
+      color: #e5dccb;
       margin-top: 6px;
-      text-shadow: 0 2px 10px #000;
     }
 
-    /* Boutique Glassmorphic Modal */
+    /* ==================== FULL-SCREEN PHOTOREALISTIC MURDER / SURVIVAL CINEMA SCREEN ==================== */
     #modal-screen {
       position: fixed;
       inset: 0;
-      z-index: 14;
-      background: rgba(3, 5, 11, 0.82);
-      backdrop-filter: blur(14px);
+      z-index: 16;
+      background: #040001;
       display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 22px;
+      flex-direction: column;
+      justify-content: flex-end;
+      overflow: hidden;
     }
-    .modal-frame {
+
+    /* Full-Bleed 9:16 Photorealistic Level Murder / Survivor Photo with Slow Ken Burns Zoom! */
+    #modal-photo-bg {
+      position: absolute;
+      inset: 0;
       width: 100%;
-      max-width: 375px;
-      background: linear-gradient(160deg, rgba(16, 22, 38, 0.96), rgba(7, 10, 18, 0.98));
-      border: 1px solid rgba(244, 63, 94, 0.42);
-      border-radius: 22px;
-      padding: 26px 22px;
-      text-align: center;
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.9);
+      height: 100%;
+      object-fit: cover;
+      object-position: center center;
+      z-index: 0;
+      transform: scale(1.0);
+      animation: kenBurnsHorror 9s ease-out forwards;
     }
+    @keyframes kenBurnsHorror {
+      from { transform: scale(1.0); }
+      to   { transform: scale(1.085); }
+    }
+
+    /* Blood-Pool Bottom Gradient so Upper 70% of Murder Photo is Crystal Clear & Unobstructed! */
+    .modal-blood-gradient {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        linear-gradient(180deg,
+          rgba(35, 0, 4, 0.55) 0%,
+          transparent 16%,
+          transparent 50%,
+          rgba(16, 1, 3, 0.82) 72%,
+          rgba(6, 0, 1, 0.98) 92%);
+    }
+
+    .modal-gore-footer {
+      position: relative;
+      z-index: 3;
+      padding: 18px 18px calc(env(safe-area-inset-bottom, 18px) + 18px);
+      text-align: center;
+    }
+
+    .modal-plaque-inner {
+      padding: 16px 16px 18px;
+      background:
+        linear-gradient(rgba(16, 2, 4, 0.78), rgba(7, 0, 2, 0.92)),
+        url("stills/gore_ui.jpg") center / cover;
+      border: 2px solid #8a0814;
+      clip-path: polygon(0% 4%, 4% 0%, 96% 1%, 100% 5%, 99% 96%, 95% 100%, 3% 99%, 0% 94%);
+      box-shadow: 0 -10px 40px rgba(140, 0, 14, 0.55), 0 16px 40px rgba(0, 0, 0, 0.95);
+    }
+
     #modal-tag {
       font-family: "BebasNeue", sans-serif;
       font-size: 14px;
-      letter-spacing: 3px;
-      color: #fb7185;
+      letter-spacing: 3.5px;
+      color: #ff4d5e;
     }
     #modal-title {
       font-family: "Cinzel", serif;
       font-size: 26px;
       font-weight: 800;
-      margin-top: 6px;
+      margin-top: 3px;
       letter-spacing: 1.5px;
-      color: #ffffff;
+      color: #fff1f2;
+      text-shadow: 0 4px 14px #000;
     }
     #modal-desc {
-      margin-top: 12px;
-      font-size: 14px;
-      line-height: 1.55;
-      color: #cbd5e1;
+      margin-top: 7px;
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.42;
+      color: #e5dccb;
       white-space: pre-line;
     }
     .modal-btns {
-      margin-top: 22px;
-      display: flex;
-      flex-direction: column;
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
       gap: 10px;
     }
   </style>
@@ -751,130 +936,152 @@
   <div id="chase-warning"></div>
   <div id="blood-flash"></div>
 
-  <!-- ==================== AAA BOUTIQUE MAIN MENU ==================== -->
+  <!-- ==================== GRINDHOUSE GORE MAIN MENU ==================== -->
   <div id="menu-screen">
-    <div class="brand-header">
-      <div class="eyebrow-badge"><span class="eyebrow-dot"></span>1980s SLASHER CINEMA EDITION</div>
-      <h1 class="logo-title">FINAL GIRL</h1>
-      <div class="logo-sub">TEN NIGHTMARES • FIVE SLASHERS</div>
-      <div class="profile-ribbon">
-        <span>BEST <strong id="ui-best-score">0</strong></span>
+    <!-- Oozing Coagulated Crimson Blood Pool Dripping from Top Edge -->
+    <svg class="blood-drip-top" viewBox="0 0 400 60" preserveAspectRatio="none">
+      <path fill="#6e040e" d="M0,0 L400,0 L400,16 C382,16 378,44 368,44 C358,44 356,18 340,18 C324,18 320,54 309,54 C298,54 295,15 276,15 C258,15 254,36 244,36 C234,36 230,14 210,14 C192,14 188,58 177,58 C166,58 162,17 142,17 C125,17 121,42 110,42 C99,42 96,15 76,15 C58,15 54,49 43,49 C32,49 28,16 14,16 L0,22 Z"/>
+      <path fill="#b80717" d="M0,0 L400,0 L400,10 C384,10 379,34 368,34 C358,34 355,11 338,11 C322,11 319,42 309,42 C299,42 294,10 274,10 C255,10 252,26 244,26 C235,26 229,9 208,9 C190,9 187,46 177,46 C167,46 161,11 140,11 C124,11 119,30 110,30 C101,30 95,9 74,9 C57,9 53,37 43,37 C33,37 27,10 12,10 L0,14 Z"/>
+    </svg>
+
+    <div class="slasher-header">
+      <div class="grindhouse-stamp">1980s SLASHER SPLATTER EDITION</div>
+      <h1 class="blood-logo">FINAL GIRL</h1>
+      <div class="tagline-scrawl">RUN FOR YOUR LIFE • OR BLEED IN THE DARK</div>
+      <div class="morgue-tally">
+        <span>BODY COUNT SCORE <strong id="ui-best-score">0</strong></span>
         <span>•</span>
-        <span>CHAPTERS <strong id="ui-unlocked">1 / 10</strong></span>
+        <span>REELS <strong id="ui-unlocked">1/10</strong></span>
         <span>•</span>
-        <span>TAPES <strong id="ui-vhs-total">0</strong></span>
+        <span>VHS <strong id="ui-vhs-total">0</strong></span>
       </div>
     </div>
 
-    <div class="menu-dock">
-      <!-- Featured Live-Preview Chapter Spotlight -->
-      <div id="selected-chapter-card">
-        <div class="chap-top-row">
-          <span id="sel-chap-tag">CHAPTER 01 • 1980</span>
-          <span id="sel-chap-mechanic">SNAPPING BEAR TRAPS</span>
-        </div>
-        <div id="sel-chap-title">CAMP CRYSTAL TRAIL</div>
-        <div id="sel-chap-desc">Steel jaws snap shut as you approach — leap early!</div>
-        <div class="chap-meta-row">
-          <span class="music-chip">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-            <span id="sel-chap-music">Crystal Fog</span>
-          </span>
-          <span id="sel-chap-killers">JASON</span>
+    <div class="menu-gore-dock">
+      <!-- Photorealistic Skulls, Severed Fingers, Chains & Blood Spotlight Plaque -->
+      <div id="gore-feature-plaque">
+        <div class="gore-plaque-grid">
+          <div class="crime-photo-wrap">
+            <img id="sel-photo-img" src="stills/thumb_1.jpg" alt="Slasher Evidence Still" />
+            <span class="photo-tape-label" id="sel-photo-year">1980 TAPE</span>
+          </div>
+
+          <div class="gore-info-col">
+            <div class="gore-eyebrow-row">
+              <span id="sel-chap-tag">REEL 01</span>
+              <span id="sel-chap-mechanic">SNAPPING BEAR TRAPS</span>
+            </div>
+            <div id="sel-chap-title">CAMP CRYSTAL TRAIL</div>
+            <div id="sel-chap-desc">Steel jaws snap shut as you approach — leap early!</div>
+            <div class="gore-meta-strip">
+              <span id="sel-chap-music">♪ Crystal Fog</span>
+              <span id="sel-chap-killers">JASON</span>
+            </div>
+          </div>
         </div>
       </div>
 
-      <!-- Horizontal Swipeable 10-Chapter Film Strip -->
+      <!-- Blood-Stained Photorealistic 35mm Reel Cards -->
       <div id="chapter-strip"></div>
 
-      <!-- Gesture Legend -->
-      <div class="gesture-bar">
-        <span><b>SWIPE L / R</b>Dodge &amp; Turn</span>
-        <span><b>SWIPE UP</b>Vault / Leap</span>
-        <span><b>SWIPE DOWN</b>Slide Under</span>
-        <span><b>DOUBLE TAP</b>Strobe Burst</span>
+      <!-- Rusted Iron Controls Legend -->
+      <div class="butcher-controls-strip">
+        <span><b>◀ / ▶</b>DODGE &amp; TURN</span>
+        <span><b>▲ UP</b>LEAP TRAPS</span>
+        <span><b>▼ DOWN</b>SLIDE SAWS</span>
+        <span><b>2x TAP</b>STROBE BURST</span>
       </div>
 
-      <!-- Primary Launch Buttons -->
-      <div class="cta-grid">
-        <button id="btn-play-selected" class="btn-crimson">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>
-          <span id="btn-play-label">RUN CHAPTER 1</span>
+      <!-- Blood-Soaked Machete Launch Buttons -->
+      <div class="cta-butcher-row">
+        <button id="btn-play-selected" class="btn-blood-blade">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 20,12 5,21"/></svg>
+          <span id="btn-play-label">ENTER REEL 1</span>
         </button>
-        <button id="btn-play-endless" class="btn-slate">ENDLESS NIGHT</button>
+        <button id="btn-play-endless" class="btn-rusted-iron">ENDLESS SLAUGHTER</button>
       </div>
     </div>
   </div>
 
-  <!-- ==================== IN-GAME CINEMATIC HUD ==================== -->
+  <!-- ==================== VISCERAL IN-GAME HUD ==================== -->
   <div id="hud" class="hidden">
-    <div class="hud-header">
-      <div class="hud-chapter-card">
-        <div class="hud-chap-top">
-          <span id="hud-level">CH 1 • CAMP CRYSTAL TRAIL</span>
+    <div class="hud-top-bar">
+      <div class="hud-gore-plaque">
+        <div class="hud-chap-row">
+          <span id="hud-level">REEL 1 • CAMP CRYSTAL</span>
           <span id="hud-dist-pct">0%</span>
         </div>
-        <div class="prog-rail"><div id="hud-prog-fill"></div></div>
+        <div class="artery-trough"><div id="hud-prog-fill"></div></div>
         <div id="hud-music-now">♪ Crystal Fog</div>
 
-        <!-- Only visible on Level 4 Haddonfield Blackout -->
         <div id="battery-panel" class="hidden">
           <div class="bat-label"><span>FLASHLIGHT CELL</span><span id="bat-pct">100%</span></div>
           <div class="bat-rail"><div id="bat-fill"></div></div>
         </div>
       </div>
 
-      <div class="hud-right-stack">
-        <div class="score-vitals-box">
+      <div class="hud-right-gore">
+        <div class="hud-vitals-plaque">
           <div id="hud-score">0</div>
+          <!-- Dripping Bloody Hearts -->
           <div class="hearts-row" id="hud-hearts">
-            <svg class="heart-svg" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-            <svg class="heart-svg" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-            <svg class="heart-svg" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+            <svg class="heart-svg" viewBox="0 0 24 26"><path d="M12 20.5l-1.4-1.3C5.4 14.6 2 11.6 2 7.9 2 4.9 4.4 2.5 7.4 2.5c1.7 0 3.4.8 4.6 2.1 1.2-1.3 2.9-2.1 4.6-2.1 3 0 5.4 2.4 5.4 5.4 0 3.7-3.4 6.7-8.6 11.3L12 20.5zm0 1.2c.9 1.6 1.3 3.8 0 3.8s-.9-2.2 0-3.8z"/></svg>
+            <svg class="heart-svg" viewBox="0 0 24 26"><path d="M12 20.5l-1.4-1.3C5.4 14.6 2 11.6 2 7.9 2 4.9 4.4 2.5 7.4 2.5c1.7 0 3.4.8 4.6 2.1 1.2-1.3 2.9-2.1 4.6-2.1 3 0 5.4 2.4 5.4 5.4 0 3.7-3.4 6.7-8.6 11.3L12 20.5zm0 1.2c.9 1.6 1.3 3.8 0 3.8s-.9-2.2 0-3.8z"/></svg>
+            <svg class="heart-svg" viewBox="0 0 24 26"><path d="M12 20.5l-1.4-1.3C5.4 14.6 2 11.6 2 7.9 2 4.9 4.4 2.5 7.4 2.5c1.7 0 3.4.8 4.6 2.1 1.2-1.3 2.9-2.1 4.6-2.1 3 0 5.4 2.4 5.4 5.4 0 3.7-3.4 6.7-8.6 11.3L12 20.5zm0 1.2c.9 1.6 1.3 3.8 0 3.8s-.9-2.2 0-3.8z"/></svg>
           </div>
         </div>
 
         <div class="hud-controls">
-          <button id="mute-btn" class="svg-icon-btn" aria-label="Toggle Sound">
+          <button id="mute-btn" class="gore-icon-btn" aria-label="Toggle Sound">
             <svg id="icon-sound-on" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
             <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
           </button>
-          <button id="pause-btn" class="svg-icon-btn" aria-label="Pause Game">
-            <svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+          <button id="pause-btn" class="gore-icon-btn" aria-label="Pause Game">
+            <svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
           </button>
         </div>
       </div>
     </div>
 
-    <!-- Dynamic 90° Crossroads Turn Prompt -->
     <div id="turn-prompt">◀ SWIPE LEFT TO TURN</div>
 
     <div class="hud-footer">
       <button id="adren-btn">
         <div id="hud-adren-fill"></div>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-        <span id="adren-label">FLASHLIGHT STROBE • 35%</span>
+        <span id="adren-label">ADRENALINE STROBE • 35%</span>
       </button>
     </div>
   </div>
 
-  <!-- Chapter Intro Cinema Card -->
+  <!-- Grindhouse Chapter Intro Slate -->
   <div id="level-banner">
-    <div id="banner-year">CHAPTER 01 • 1980</div>
-    <div id="banner-title">CAMP CRYSTAL TRAIL</div>
-    <div id="banner-mechanic">SNAPPING BEAR TRAPS</div>
-    <div id="banner-sub">Steel jaws snap shut as you approach — leap early!</div>
+    <div class="banner-gore-box">
+      <div id="banner-year">REEL 01 • 1980</div>
+      <div id="banner-title">CAMP CRYSTAL TRAIL</div>
+      <div id="banner-mechanic">SNAPPING BEAR TRAPS</div>
+      <div id="banner-sub">Steel jaws snap shut as you approach — leap early!</div>
+    </div>
   </div>
 
-  <!-- Modal -->
+  <!-- ==================== FULL-SCREEN PHOTOREALISTIC MURDER / SURVIVOR MODAL ==================== -->
   <div id="modal-screen" class="hidden">
-    <div class="modal-frame">
-      <div id="modal-tag">CHAPTER COMPLETE</div>
-      <div id="modal-title">SURVIVED THE NIGHT</div>
-      <div id="modal-desc"></div>
-      <div class="modal-btns">
-        <button id="modal-primary" class="btn-crimson">CONTINUE</button>
-        <button id="modal-secondary" class="btn-slate">MAIN MENU</button>
+    <svg class="blood-drip-top" viewBox="0 0 400 60" preserveAspectRatio="none">
+      <path fill="#8a0613" d="M0,0 L400,0 L400,18 C380,18 377,50 366,50 C355,50 352,16 334,16 C318,16 314,58 303,58 C292,58 288,15 268,15 C250,15 247,38 238,38 C229,38 224,14 202,14 C185,14 181,60 170,60 C159,60 154,16 134,16 C118,16 114,44 104,44 C94,44 89,14 68,14 C50,14 47,52 36,52 C25,52 21,16 8,16 L0,22 Z"/>
+    </svg>
+
+    <img id="modal-photo-bg" src="stills/death_1.jpg" alt="Horror Cinema Scene" />
+    <div class="modal-blood-gradient"></div>
+
+    <div class="modal-gore-footer">
+      <div class="modal-plaque-inner">
+        <div id="modal-tag">SLAUGHTERED ON REEL 1</div>
+        <div id="modal-title">HACKED AT CRYSTAL LAKE</div>
+        <div id="modal-desc"></div>
+        <div class="modal-btns">
+          <button id="modal-primary" class="btn-blood-blade">BLEED AGAIN</button>
+          <button id="modal-secondary" class="btn-rusted-iron">MORGUE MENU</button>
+        </div>
       </div>
     </div>
   </div>

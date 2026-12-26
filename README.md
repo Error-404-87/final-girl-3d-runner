@@ -1,44 +1,24 @@
-# Final Girl 3D: 1984 — Cinematic Edition (v3.0) 🔪🩸
+# Final Girl 3D: 1984 — Grindhouse Gore Edition (v4.0) 🔪🩸
 
-A behind-the-back **3D 1980s Slasher Horror Campaign & Endless Runner** for Android (built and tuned for high-refresh Dynamic AMOLED 2X flagships like the **Samsung Galaxy S24 Plus**), inspired by *Temple Run* and classic 80s horror cinema.
+A behind-the-back **3D 1980s Slasher Horror Campaign & Endless Runner** for Android (built and tuned for high-refresh Dynamic AMOLED 2X flagships like the **Samsung Galaxy S24 Plus**), inspired by *Temple Run* and 1980s practical-effects splatter cinema.
 
 ---
 
 ## 📥 1-Tap Android APK Download
-* **[Download FinalGirl3D-v3.0-S24Plus.apk](https://github.com/Error-404-87/final-girl-3d-runner/raw/main/releases/FinalGirl3D-v3.0-S24Plus.apk)**
+* **[Download FinalGirl3D-v4.0-S24Plus.apk](https://github.com/Error-404-87/final-girl-3d-runner/raw/main/releases/FinalGirl3D-v4.0-S24Plus.apk)**
 
 ---
 
-## What's New in v3.0 (Cinematic Edition)
+## What's New in v4.0 (Grindhouse Gore & Photorealistic Stills Overhaul)
 
-* **HDR Post-Processing & Volumetric Storm Sky**:
-  * Real-time Three.js **`EffectComposer` + `UnrealBloomPass` + `ACESFilmicToneMapping` + `PCFSoftShadowMap`** so neon signs, car headlights, carved jack-o'-lanterns, Blood Moon halos, furnace vents, weapon slash trails, and sky lightning bolts radiate true HDR glow on OLED screens.
-  * Panoramic **3D Volumetric Storm Cloud Sky Dome** (`sky_storm.jpg`), sculpted raised 3D curbs, specular wet puddle mirror decals, 6 HD `768x768` PBR material sets (`road`, `cobble`, `wood`, `stone`, `grate`, `bark`), spring-animated 80s hair & swinging jacket tails, and glowing slasher weapon motion-arcs.
-* **Boutique Horror Cinema UI & Live 3D Chapter Spotlight**:
-  * Bundled offline display typography (**Cinzel**, **Bebas Neue**, and **Rajdhani** `.woff2` fonts), frosted glassmorphism, anamorphic 35mm scanline vignette, crisp custom vector SVG icons (zero system emojis), and a **Live 3D Chapter Spotlight Carousel** that previews each level's lighting, sky, and road live behind the menu.
-* **11 Distinct Musical Scores (Unique Music for Every Level + Menu!)**:
-  * Menu: *Midnight VHS* (Haunted Music Box in D Minor)
-  * Ch 1: *Crystal Fog* (Sparse Pizzicato & *"ki-ki-ki ma-ma-ma"* Whispers)
-  * Ch 2: *1428 Elm Lullaby* (Detuned Nursery Chimes & Boiling Oberheim Brass)
-  * Ch 3: *Neon Darkwave* (1988 Outrun Synth Arpeggiator & Gated Snare)
-  * Ch 4: *October 31st* (Urgent 5/4 Staccato Horror Piano & Moog Bass)
-  * Ch 5: *Butcher's Hook* (Industrial Anvil Clangs & Tribal Chase Toms)
-  * Ch 6: *Ghost Foghorn* (Harbor Ship Bells & Mournful Brass Drones)
-  * Ch 7: *Asylum Organ* (Gothic Baroque Pipe Organ & Clockwork Ticks)
-  * Ch 8: *Midnight Feature* (1983 Slasher Synth-Rock & LinnDrum Drive)
-  * Ch 9: *Furnace Pressure* (Locrian Steam-Techno & Sub-Bass Throbs)
-  * Ch 10: *Blood Moon Requiem* (Apocalyptic Gothic Organ Finale)
-* **10 Unique Per-Level Gameplay Mechanics**:
-  1. **Camp Crystal Trail (1980)** — *Snapping Bear Traps*: Steel jaws clamp shut violently as you close in.
-  2. **Elm Street Midnight (1984)** — *Dream Realm Teleports*: Crimson dream-boil waves warp the street while Freddy teleports across lanes.
-  3. **Good Guys Back Alley (1988)** — *Ambush Toy Crates*: Shaking retail toy boxes explode open with leaping Chucky dolls.
-  4. **Haddonfield Blackout (1981)** — *Power Grid Blackout*: Your flashlight battery drains in the dark — collect glowing carved Jack-o'-Lanterns while Michael stalks silently.
-  5. **Texas Slaughterhouse (1986)** — *Swinging Pendulum Saws*: Giant overhead butcher saws sweep horizontally across all 3 lanes.
-  6. **Foggy Harbor Pier (1980)** — *Collapsed Pier Gaps*: Leap across shattered boardwalk ocean chasms.
-  7. **Ward 13 Asylum Maze (1985)** — *90° Crossroads Turns*: Swipe Left or Right at iron gate T-junctions to whip 90° around corners.
-  8. **Starlight Drive-In (1983)** — *Oncoming Demon Cars*: Possessed 1980s muscle cars blare their horns and charge straight down lanes with blinding HDR headlights.
-  9. **Boiler Room Furnace (1987)** — *Erupting Steam Vents*: Molten floor grates erupt scalding vertical steam geysers.
-  10. **Blood Moon Cemetery (1989)** — *The Final Gauntlet*: Combines 90° Cemetery Gate Turns, Swinging Pendulums, Open Grave Chasms, and all 5 Slashers.
+* **10 Bespoke Photorealistic Level-Specific Murder Stills (`assets/stills/death_1..10.jpg`)**:
+  * Every time you die on Reel 1–10, the screen splatters with arterial crimson blood and reveals a **full-bleed 9:16 photorealistic 35mm slasher murder still** specific to that exact level and its killer(s)—complete with glossy dark pools of blood, severed prosthetic limbs/hands, dropped glowing flashlight, slow Ken Burns cinema zoom, and level-specific slasher epitaphs.
+  * Surviving a reel (or conquering Reel 10) reveals a full-screen photorealistic 35mm survivor still (`stills/survived.jpg`) of the blood-splattered Final Girl on a misty pre-dawn highway.
+* **Bloody Grindhouse Horror Game UI Wrappers (`stills/gore_ui.jpg`)**:
+  * Replaced all clean flat cards with **jagged slash-cut rusted iron plaques bordered by photorealistic skulls, heavy rusted chains, severed bloody fingers, bones, and coagulated pools of blood** (`gore_ui.jpg`).
+  * **Blood-Stained 35mm Polaroid Reel Strip**: Every level selector card is now a jagged, blood-splattered photorealistic slasher film card (`stills/thumb_1..10.jpg`) paired with a rotated Torn Crime-Scene Evidence Photo inside the main gore plaque, oozing SVG blood pools dripping down from the top screen bezel, arterial blood-reservoir HUD progress troughs, and dripping bloody heart vitals.
+* **HDR Post-Processing, 11 Unique Soundtracks & 10 Per-Level Gameplay Twists**:
+  * Real-time Three.js `EffectComposer` + `UnrealBloomPass`, 3D storm-cloud sky dome, 6 HD `768x768` PBR texture sets, 11 unique 1980s horror musical compositions (one per level + menu), and 10 distinct per-level gameplay mechanics (snapping bear traps, Elm Street dream teleports, bursting ambush toy crates, Haddonfield blackouts, swinging pendulum saws, collapsed pier chasms, 90° crossroads gate turns, oncoming possessed 1980s muscle cars, erupting boiler steam geysers, and the Blood Moon finale gauntlet).
 
 ---
 
@@ -49,4 +29,4 @@ A behind-the-back **3D 1980s Slasher Horror Campaign & Endless Runner** for Andr
 ```
 Output APK: `app/build/outputs/apk/debug/app-debug.apk`
 
-See **[AGENTS.md](./AGENTS.md)** for full architectural documentation, instant browser previewing, PBR texture upscaling (`tools/build_pbr_textures.py`), and instructions for scaling the game further.
+See **[AGENTS.md](./AGENTS.md)** for full architectural documentation, instant browser previewing, PBR & murder-still build scripts (`tools/build_pbr_textures.py`, `tools/build_murder_stills.py`), and instructions for scaling the game further.
