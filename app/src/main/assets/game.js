@@ -1,1174 +1,1580 @@
-// Final Girl 3D: 1984 — Behind-the-Back 3D Horror Runner Engine (Temple Run Style)
-(function () {
-  const LANE_WIDTH = 2.25;
-  const LANES = [-LANE_WIDTH, 0, LANE_WIDTH];
-  const CHUNK_LEN = 20;
-  const NUM_CHUNKS = 7;
+// Final Girl 3D v3.0 (Cinematic Edition) — HDR UnrealBloom Engine & 10 Distinct Per-Level Mechanics
+import * as THREE from "three";
+import { EffectComposer } from "./jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "./jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "./jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "./jsm/postprocessing/OutputPass.js";
+import { HorrorAudio } from "./audio.js";
+import { HORROR_LEVELS } from "./levels.js";
+import {
+  CustomTextures,
+  createFinalGirl,
+  createSlasher,
+  createHazard,
+  createPickup,
+  populateSideScenery
+} from "./models.js";
 
-  const audio = new window.HorrorAudio();
+const LANE_WIDTH = 2.25;
+const LANES = [-LANE_WIDTH, 0, LANE_WIDTH];
+const CHUNK_LEN = 20;
+const NUM_CHUNKS = 7;
 
-  function vibrate(ms, amp = 180) {
+const audio = new HorrorAudio();
+
+function vibrate(ms, amp = 180) {
+  try {
+    if (window.AndroidBridge && window.AndroidBridge.vibrate) {
+      window.AndroidBridge.vibrate(ms, amp);
+    } else if (navigator.vibrate) {
+      navigator.vibrate(ms);
+    }
+  } catch (_) {}
+}
+
+const Save = {
+  key: "final_girl_3d_save_v3",
+  data: { unlockedLevel: 1, highScore: 0, totalVhs: 0 },
+  load() {
     try {
-      if (window.AndroidBridge && window.AndroidBridge.vibrate) {
-        window.AndroidBridge.vibrate(ms, amp);
-      } else if (navigator.vibrate) {
-        navigator.vibrate(ms);
-      }
+      const v3 = localStorage.getItem(this.key) || localStorage.getItem("final_girl_3d_save_v2");
+      if (v3) Object.assign(this.data, JSON.parse(v3));
+    } catch (_) {}
+  },
+  save() {
+    try {
+      localStorage.setItem(this.key, JSON.stringify(this.data));
     } catch (_) {}
   }
+};
+Save.load();
 
-  // Persistent save data
-  const Save = {
-    key: "final_girl_3d_save_v2",
-    data: { unlockedLevel: 1, highScore: 0, totalVhs: 0 },
-    load() {
-      try {
-        const raw = localStorage.getItem(this.key);
-        if (raw) Object.assign(this.data, JSON.parse(raw));
-      } catch (_) {}
-    },
-    save() {
-      try {
-        localStorage.setItem(this.key, JSON.stringify(this.data));
-      } catch (_) {}
-    }
-  };
-  Save.load();
+// ---- DOM References ----
+const ui = {
+  menuScreen: document.getElementById("menu-screen"),
+  uiBestScore: document.getElementById("ui-best-score"),
+  uiUnlocked: document.getElementById("ui-unlocked"),
+  uiVhsTotal: document.getElementById("ui-vhs-total"),
+  selCard: document.getElementById("selected-chapter-card"),
+  selTag: document.getElementById("sel-chap-tag"),
+  selMechanic: document.getElementById("sel-chap-mechanic"),
+  selTitle: document.getElementById("sel-chap-title"),
+  selDesc: document.getElementById("sel-chap-desc"),
+  selMusic: document.getElementById("sel-chap-music"),
+  selKillers: document.getElementById("sel-chap-killers"),
+  chapterStrip: document.getElementById("chapter-strip"),
+  btnPlaySelected: document.getElementById("btn-play-selected"),
+  btnPlayLabel: document.getElementById("btn-play-label"),
+  btnPlayEndless: document.getElementById("btn-play-endless"),
 
-  // ---- DOM UI References ----
-  const ui = {
-    menuScreen: document.getElementById("menu-screen"),
-    levelGrid: document.getElementById("level-grid"),
-    bestScoreLabel: document.getElementById("best-score-label"),
-    hud: document.getElementById("hud"),
-    hudLevel: document.getElementById("hud-level"),
-    hudScore: document.getElementById("hud-score"),
-    hudLives: document.getElementById("hud-lives"),
-    hudProgFill: document.getElementById("hud-prog-fill"),
-    hudAdrenFill: document.getElementById("hud-adren-fill"),
-    adrenBtn: document.getElementById("adren-btn"),
-    muteBtn: document.getElementById("mute-btn"),
-    pauseBtn: document.getElementById("pause-btn"),
-    banner: document.getElementById("level-banner"),
-    bannerYear: document.getElementById("banner-year"),
-    bannerTitle: document.getElementById("banner-title"),
-    bannerSub: document.getElementById("banner-sub"),
-    modal: document.getElementById("modal-screen"),
-    modalTag: document.getElementById("modal-tag"),
-    modalTitle: document.getElementById("modal-title"),
-    modalDesc: document.getElementById("modal-desc"),
-    modalPrimary: document.getElementById("modal-primary"),
-    modalSecondary: document.getElementById("modal-secondary"),
-    bloodFlash: document.getElementById("blood-flash"),
-    chaseWarn: document.getElementById("chase-warning")
-  };
+  hud: document.getElementById("hud"),
+  hudLevel: document.getElementById("hud-level"),
+  hudDistPct: document.getElementById("hud-dist-pct"),
+  hudProgFill: document.getElementById("hud-prog-fill"),
+  hudMusicNow: document.getElementById("hud-music-now"),
+  batteryPanel: document.getElementById("battery-panel"),
+  batPct: document.getElementById("bat-pct"),
+  batFill: document.getElementById("bat-fill"),
+  hudScore: document.getElementById("hud-score"),
+  heartSvgs: Array.from(document.querySelectorAll("#hud-hearts .heart-svg")),
+  muteBtn: document.getElementById("mute-btn"),
+  iconSoundOn: document.getElementById("icon-sound-on"),
+  iconSoundOff: document.getElementById("icon-sound-off"),
+  pauseBtn: document.getElementById("pause-btn"),
+  turnPrompt: document.getElementById("turn-prompt"),
+  adrenBtn: document.getElementById("adren-btn"),
+  hudAdrenFill: document.getElementById("hud-adren-fill"),
+  adrenLabel: document.getElementById("adren-label"),
 
-  // ---- Three.js WebGL2 Renderer & Scene ----
-  const container = document.getElementById("canvas-container");
-  const renderer = new THREE.WebGLRenderer({
-    antialias: true,
-    powerPreference: "high-performance"
+  banner: document.getElementById("level-banner"),
+  bannerYear: document.getElementById("banner-year"),
+  bannerTitle: document.getElementById("banner-title"),
+  bannerMechanic: document.getElementById("banner-mechanic"),
+  bannerSub: document.getElementById("banner-sub"),
+
+  modal: document.getElementById("modal-screen"),
+  modalTag: document.getElementById("modal-tag"),
+  modalTitle: document.getElementById("modal-title"),
+  modalDesc: document.getElementById("modal-desc"),
+  modalPrimary: document.getElementById("modal-primary"),
+  modalSecondary: document.getElementById("modal-secondary"),
+
+  bloodFlash: document.getElementById("blood-flash"),
+  chaseWarn: document.getElementById("chase-warning"),
+  dreamOverlay: document.getElementById("dream-overlay")
+};
+
+// ---- WebGL2 HDR Renderer & UnrealBloom Post-Processing ----
+const container = document.getElementById("canvas-container");
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  powerPreference: "high-performance"
+});
+const pixelRatio = Math.min(window.devicePixelRatio || 2, 2.0);
+renderer.setPixelRatio(pixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.24;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x091320, 0.020);
+
+const camera = new THREE.PerspectiveCamera(63, window.innerWidth / window.innerHeight, 0.1, 160);
+camera.position.set(0, 3.2, 5.2);
+
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth * 0.65, window.innerHeight * 0.65),
+  0.58, // strength
+  0.52, // radius
+  0.76  // threshold — only bright lamps, neon, moon, eyes, sparks & headlights bloom!
+);
+composer.addPass(bloomPass);
+
+const outputPass = new OutputPass();
+composer.addPass(outputPass);
+
+// ---- Load All 6 HD 768x768 PBR Texture Sets + Panoramic Storm Sky ----
+const texLoader = new THREE.TextureLoader();
+
+function loadPbrSet(name, rx, ry, normalStrength = 1.35) {
+  const map = texLoader.load(`textures/${name}.jpg`);
+  const norm = texLoader.load(`textures/${name}_norm.jpg`);
+  const rough = texLoader.load(`textures/${name}_rough.jpg`);
+  map.colorSpace = THREE.SRGBColorSpace;
+  [map, norm, rough].forEach((t) => {
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx, ry);
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 2, 2.2));
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.28;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  container.appendChild(renderer.domElement);
-
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x050912);
-  scene.fog = new THREE.FogExp2(0x0c1624, 0.022);
-
-  const camera = new THREE.PerspectiveCamera(
-    64,
-    window.innerWidth / window.innerHeight,
-    0.1,
-    130
-  );
-  camera.position.set(0, 3.3, 5.4);
-
-  // ---- Load PBR Textures (Offline from APK assets/) ----
-  const texLoader = new THREE.TextureLoader();
-  function loadPbrSet(name, repeatX, repeatY) {
-    const map = texLoader.load(`textures/${name}.jpg`);
-    const norm = texLoader.load(`textures/${name}_norm.jpg`);
-    const rough = texLoader.load(`textures/${name}_rough.jpg`);
-    if (THREE.SRGBColorSpace) map.colorSpace = THREE.SRGBColorSpace;
-    [map, norm, rough].forEach((t) => {
-      t.wrapS = THREE.RepeatWrapping;
-      t.wrapT = THREE.RepeatWrapping;
-      t.repeat.set(repeatX, repeatY);
-    });
-    return new THREE.MeshStandardMaterial({
-      map,
-      normalMap: norm,
-      normalScale: new THREE.Vector2(1.25, 1.25),
-      roughnessMap: rough,
-      roughness: 0.85,
-      metalness: 0.08
-    });
-  }
-
-  const pbrMats = {
-    road: loadPbrSet("road", 2, 4),
-    wood: loadPbrSet("wood", 2, 4),
-    stone: loadPbrSet("stone", 2, 4),
-    bark: loadPbrSet("bark", 1, 2)
-  };
-
-  // ---- Dramatic 1980s Horror Lighting ----
-  const hemiLight = new THREE.HemisphereLight(0x4b6b94, 0x090b10, 0.78);
-  scene.add(hemiLight);
-
-  // Overhead Moon Directional Light casting crisp 3D shadows
-  const moonLight = new THREE.DirectionalLight(0xdce8f8, 1.45);
-  moonLight.position.set(8, 22, -18);
-  moonLight.castShadow = true;
-  moonLight.shadow.mapSize.width = 1024;
-  moonLight.shadow.mapSize.height = 1024;
-  moonLight.shadow.camera.near = 2;
-  moonLight.shadow.camera.far = 65;
-  const d = 14;
-  moonLight.shadow.camera.left = -d;
-  moonLight.shadow.camera.right = d;
-  moonLight.shadow.camera.top = d;
-  moonLight.shadow.camera.bottom = -d;
-  scene.add(moonLight);
-
-  // Glowing 3D Full / Blood Moon in Sky
-  const moonMat = new THREE.MeshBasicMaterial({ color: 0xdce8f8, fog: false });
-  const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(4.6, 24, 20), moonMat);
-  moonMesh.position.set(11, 26, -88);
-  scene.add(moonMesh);
-
-  const moonHaloMat = new THREE.SpriteMaterial({
-    map: window.HorrorModels.CustomTextures.getMistSprite(),
-    color: 0xdce8f8,
-    transparent: true,
-    opacity: 0.75,
-    blending: THREE.AdditiveBlending,
-    fog: false
+  return new THREE.MeshStandardMaterial({
+    map,
+    normalMap: norm,
+    normalScale: new THREE.Vector2(normalStrength, normalStrength),
+    roughnessMap: rough,
+    roughness: 0.84,
+    metalness: name === "grate" ? 0.55 : 0.09
   });
-  const moonHalo = new THREE.Sprite(moonHaloMat);
-  moonHalo.scale.set(28, 28, 1);
-  moonMesh.add(moonHalo);
+}
 
-  // Final Girl's Real-Time 3D Flashlight SpotLight
-  const flashSpot = new THREE.SpotLight(0xfff3d1, 5.2, 38, Math.PI / 5.2, 0.48, 1.2);
-  flashSpot.castShadow = true;
-  flashSpot.shadow.mapSize.width = 512;
-  flashSpot.shadow.mapSize.height = 512;
-  scene.add(flashSpot);
-  scene.add(flashSpot.target);
+const pbrMats = {
+  road: loadPbrSet("road", 2, 4, 1.4),
+  cobble: loadPbrSet("cobble", 2, 4, 1.5),
+  wood: loadPbrSet("wood", 2, 4, 1.35),
+  stone: loadPbrSet("stone", 2, 4, 1.5),
+  grate: loadPbrSet("grate", 3, 6, 1.3),
+  bark: loadPbrSet("bark", 1, 2, 1.4)
+};
 
-  // Subtle rim light behind heroine so her red leather jacket & hair pop on OLED
-  const heroRim = new THREE.PointLight(0xff4455, 1.1, 6.5);
-  scene.add(heroRim);
+// 3D Panoramic Volumetric Storm Cloud Sky Dome
+const skyTex = texLoader.load("textures/sky_storm.jpg");
+skyTex.colorSpace = THREE.SRGBColorSpace;
+skyTex.wrapS = THREE.RepeatWrapping;
+skyTex.repeat.set(2, 1);
+const skyMat = new THREE.MeshBasicMaterial({
+  map: skyTex,
+  color: 0x4b74a8,
+  side: THREE.BackSide,
+  fog: false,
+  depthWrite: false
+});
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(125, 32, 20), skyMat);
+skyDome.position.y = 6;
+scene.add(skyDome);
 
-  // Moving Roadside Streetlamp Light Pool
-  const streetLampLight = new THREE.PointLight(0xffaa44, 2.6, 18);
-  streetLampLight.position.set(3.2, 4.0, -8);
-  scene.add(streetLampLight);
+// ---- Cinematic Three-Point & Atmospheric Lighting ----
+const hemiLight = new THREE.HemisphereLight(0x3a5a82, 0x080a0f, 0.82);
+scene.add(hemiLight);
 
-  // ---- Build 3D Player & Behind-the-Back Chaser Slasher ----
-  const hero = window.HorrorModels.createFinalGirl();
-  scene.add(hero.mesh);
+const moonLight = new THREE.DirectionalLight(0xdbeafe, 1.55);
+moonLight.position.set(9, 24, -20);
+moonLight.castShadow = true;
+moonLight.shadow.mapSize.width = 1024;
+moonLight.shadow.mapSize.height = 1024;
+moonLight.shadow.camera.near = 2;
+moonLight.shadow.camera.far = 68;
+const sc = 14;
+moonLight.shadow.camera.left = -sc;
+moonLight.shadow.camera.right = sc;
+moonLight.shadow.camera.top = sc;
+moonLight.shadow.camera.bottom = -sc;
+scene.add(moonLight);
 
-  // Temple Run Chaser Slasher pursuing right behind her!
-  let chaser = null;
-  function setChaserType(killerType) {
-    if (chaser) scene.remove(chaser.mesh);
-    chaser = window.HorrorModels.createSlasher(killerType);
-    // Rotate chaser Math.PI so he faces -Z (sprinting forward right behind the heroine!)
-    chaser.mesh.rotation.y = Math.PI;
-    scene.add(chaser.mesh);
-  }
-  setChaserType("JASON");
+// HDR Blooming 3D Moon + Volumetric Corona Halo
+const moonMat = new THREE.MeshBasicMaterial({ color: 0xdbeafe, fog: false });
+const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(5.2, 28, 22), moonMat);
+moonMesh.position.set(11, 27, -92);
+scene.add(moonMesh);
 
-  // ---- Scrolling 3D Road Chunks & Roadside Scenery ----
-  const roadChunks = [];
-  const shoulderMat = new THREE.MeshStandardMaterial({ color: 0x090c0e, roughness: 0.96 });
-  const lineMat = new THREE.MeshBasicMaterial({ color: 0xca8a04, transparent: true, opacity: 0.42 });
+const moonHaloMat = new THREE.SpriteMaterial({
+  map: CustomTextures.getMistSprite(),
+  color: 0xdbeafe,
+  transparent: true,
+  opacity: 0.85,
+  blending: THREE.AdditiveBlending,
+  fog: false
+});
+const moonHalo = new THREE.Sprite(moonHaloMat);
+moonHalo.scale.set(34, 34, 1);
+moonMesh.add(moonHalo);
 
-  for (let i = 0; i < NUM_CHUNKS; i++) {
-    const chunk = new THREE.Group();
-    chunk.position.z = -i * CHUNK_LEN;
+// 3D Jagged Sky Lightning Bolt Mesh
+const boltMat = new THREE.LineBasicMaterial({ color: 0xe0f2fe, fog: false });
+const boltPts = [
+  new THREE.Vector3(-12, 48, -82),
+  new THREE.Vector3(-9, 38, -82),
+  new THREE.Vector3(-13, 31, -82),
+  new THREE.Vector3(-8, 21, -82),
+  new THREE.Vector3(-10, 10, -82)
+];
+const lightningBolt = new THREE.Line(new THREE.BufferGeometry().setFromPoints(boltPts), boltMat);
+lightningBolt.visible = false;
+scene.add(lightningBolt);
 
-    // 3-Lane Road Surface (width 7.6m, length 20m)
-    const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(7.6, CHUNK_LEN), pbrMats.road);
-    roadMesh.rotation.x = -Math.PI / 2;
-    roadMesh.receiveShadow = true;
-    chunk.add(roadMesh);
+// Heroine Real-Time Shadow-Casting Flashlight
+const flashSpot = new THREE.SpotLight(0xfff4d6, 5.8, 40, Math.PI / 5.0, 0.46, 1.15);
+flashSpot.castShadow = true;
+flashSpot.shadow.mapSize.width = 512;
+flashSpot.shadow.mapSize.height = 512;
+scene.add(flashSpot);
+scene.add(flashSpot.target);
 
-    // Outer dark terrain shoulders
-    const terrain = new THREE.Mesh(new THREE.PlaneGeometry(34, CHUNK_LEN), shoulderMat);
-    terrain.rotation.x = -Math.PI / 2;
-    terrain.position.y = -0.03;
-    terrain.receiveShadow = true;
-    chunk.add(terrain);
+// Heroine Cinematic Rim Light (makes leather jacket & hair gleam on AMOLED!)
+const heroRim = new THREE.PointLight(0xff4d6d, 1.35, 7.0);
+scene.add(heroRim);
 
-    // Faded 1980s lane dashed lines
-    for (let z = -8; z <= 8; z += 4.5) {
-      [-LANE_WIDTH * 0.5, LANE_WIDTH * 0.5].forEach((lx) => {
-        const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 1.8), lineMat);
-        dash.rotation.x = -Math.PI / 2;
-        dash.position.set(lx, 0.012, z);
-        chunk.add(dash);
-      });
-    }
+const streetLampLight = new THREE.PointLight(0xffaa44, 3.0, 19);
+streetLampLight.position.set(3.2, 4.1, -8);
+scene.add(streetLampLight);
 
-    const scenery = new THREE.Group();
-    chunk.add(scenery);
+// ---- Build Heroine & Pursuing Chaser Slasher ----
+const hero = createFinalGirl();
+scene.add(hero.mesh);
 
-    // Low drifting ground fog sprite
-    const mist = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: window.HorrorModels.CustomTextures.getMistSprite(),
-        color: 0x94a3b8,
-        transparent: true,
-        opacity: 0.34,
-        depthWrite: false
-      })
-    );
-    mist.scale.set(11, 3.6, 1);
-    mist.position.set((i % 2 === 0 ? -1 : 1) * 1.8, 1.1, 0);
-    chunk.add(mist);
+let chaser = null;
+function setChaserType(killerType) {
+  if (chaser) scene.remove(chaser.mesh);
+  chaser = createSlasher(killerType);
+  chaser.mesh.rotation.y = Math.PI;
+  scene.add(chaser.mesh);
+}
+setChaserType("JASON");
 
-    scene.add(chunk);
-    roadChunks.push({ group: chunk, roadMesh, scenery, mist });
-  }
+// ---- Sculpted 3D Road Chunks with Raised Curbs & Glossy Wet Puddle Decals ----
+const roadChunks = [];
+const shoulderMat = new THREE.MeshStandardMaterial({ color: 0x070a0d, roughness: 0.96 });
+const lineMat = new THREE.MeshBasicMaterial({ color: 0xd97706, transparent: true, opacity: 0.42 });
+const puddleMat = new THREE.MeshStandardMaterial({
+  color: 0x0b1320,
+  roughness: 0.04,
+  metalness: 0.88,
+  transparent: true,
+  opacity: 0.62
+});
 
-  // ---- Weather Particle Systems (3D Rain & Floating Nightmare Embers) ----
-  const rainCount = 320;
-  const rainGeo = new THREE.BufferGeometry();
-  const rainPos = new Float32Array(rainCount * 3);
-  for (let i = 0; i < rainCount; i++) {
-    rainPos[i * 3] = (Math.random() - 0.5) * 18;
-    rainPos[i * 3 + 1] = Math.random() * 14;
-    rainPos[i * 3 + 2] = 6 - Math.random() * 52;
-  }
-  rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
-  const rainPoints = new THREE.Points(
-    rainGeo,
-    new THREE.PointsMaterial({ color: 0x93c5fd, size: 0.11, transparent: true, opacity: 0.55 })
-  );
-  scene.add(rainPoints);
+for (let i = 0; i < NUM_CHUNKS; i++) {
+  const chunk = new THREE.Group();
+  chunk.position.z = -i * CHUNK_LEN;
 
-  const emberCount = 120;
-  const emberGeo = new THREE.BufferGeometry();
-  const emberPos = new Float32Array(emberCount * 3);
-  for (let i = 0; i < emberCount; i++) {
-    emberPos[i * 3] = (Math.random() - 0.5) * 14;
-    emberPos[i * 3 + 1] = Math.random() * 7;
-    emberPos[i * 3 + 2] = 5 - Math.random() * 45;
-  }
-  emberGeo.setAttribute("position", new THREE.BufferAttribute(emberPos, 3));
-  const emberPoints = new THREE.Points(
-    emberGeo,
-    new THREE.PointsMaterial({ color: 0xf97316, size: 0.15, transparent: true, opacity: 0.8 })
-  );
-  scene.add(emberPoints);
+  const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(7.5, CHUNK_LEN), pbrMats.road);
+  roadMesh.rotation.x = -Math.PI / 2;
+  roadMesh.receiveShadow = true;
+  chunk.add(roadMesh);
 
-  // ---- Game State ----
-  const state = {
-    mode: "MENU", // MENU | PLAYING | PAUSED | LEVEL_CLEAR | GAME_OVER | VICTORY | JUMPSCARE
-    endless: false,
-    levelIdx: 0,
-    lane: 1, // 0 = Left, 1 = Center, 2 = Right
-    playerX: 0,
-    playerY: 0,
-    playerVy: 0,
-    isJumping: false,
-    isSliding: false,
-    slideTimer: 0,
-    invulnTimer: 0,
-    adrenaline: 0, // 0..100
-    adrenActiveTimer: 0,
-    chaserDist: 2.2, // Distance behind heroine (1.35 = breathing down neck! 6.5 = safely back)
-    lives: 3,
-    score: 0,
-    vhsCount: 0,
-    distance: 0,
-    runCycle: 0,
-    spawnTimer: 0.9,
-    lightningTimer: 5,
-    lightningFlash: 0,
-    cameraShake: 0,
-    jumpscareTimer: 0,
-    entities: [] // active obstacles, slashers, pickups
-  };
+  // Raised 3D Sculpted Roadside Curbs / Boardwalk Borders
+  const curbL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.24, CHUNK_LEN), pbrMats.wood);
+  curbL.position.set(-3.95, 0.12, 0);
+  curbL.receiveShadow = true;
+  curbL.castShadow = true;
+  const curbR = curbL.clone();
+  curbR.position.x = 3.95;
+  chunk.add(curbL, curbR);
 
-  function clearEntities() {
-    for (const e of state.entities) {
-      scene.remove(e.mesh);
-    }
-    state.entities.length = 0;
-  }
+  // Specular Wet Puddle Mirror Patches
+  const puddle = new THREE.Mesh(new THREE.CircleGeometry(1.35, 16), puddleMat);
+  puddle.rotation.x = -Math.PI / 2;
+  puddle.scale.set(1.0, 2.1, 1);
+  puddle.position.set((i % 3 - 1) * 1.6, 0.014, (i % 2 === 0 ? -3.5 : 3.5));
+  chunk.add(puddle);
 
-  function applyLevelTheme(lvl) {
-    scene.background.setHex(lvl.skyColor);
-    scene.fog.color.setHex(lvl.fogColor);
-    scene.fog.density = lvl.fogDensity;
-    moonMat.color.setHex(lvl.moonColor);
-    moonHaloMat.color.setHex(lvl.moonColor);
-    moonLight.color.setHex(lvl.moonColor);
-    hemiLight.color.setHex(lvl.ambientColor);
-    streetLampLight.color.setHex(lvl.lampColor);
+  const terrain = new THREE.Mesh(new THREE.PlaneGeometry(36, CHUNK_LEN), shoulderMat);
+  terrain.rotation.x = -Math.PI / 2;
+  terrain.position.y = -0.04;
+  terrain.receiveShadow = true;
+  chunk.add(terrain);
 
-    const groundMat = pbrMats[lvl.groundTex] || pbrMats.road;
-    const showLines = lvl.groundTex === "road";
-    lineMat.visible = showLines;
-
-    roadChunks.forEach((c, idx) => {
-      c.group.position.z = -idx * CHUNK_LEN;
-      c.roadMesh.material = groundMat;
-      c.mist.material.color.setHex(lvl.moonColor);
-      window.HorrorModels.populateSideScenery(c.scenery, lvl.sideTheme, pbrMats);
+  for (let z = -8; z <= 8; z += 4.5) {
+    [-LANE_WIDTH * 0.5, LANE_WIDTH * 0.5].forEach((lx) => {
+      const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 1.8), lineMat);
+      dash.rotation.x = -Math.PI / 2;
+      dash.position.set(lx, 0.013, z);
+      chunk.add(dash);
     });
-
-    rainPoints.visible = !!lvl.rain;
-    emberPoints.visible = !!lvl.embers;
-    setChaserType(lvl.killers[0]);
   }
 
-  function showLevelBanner(lvl, endless = false) {
-    ui.bannerYear.textContent = endless ? "ENDLESS SURVIVAL • 1980s" : `LEVEL ${lvl.id} OF 10 • ${lvl.year}`;
-    ui.bannerTitle.textContent = endless ? "ENDLESS SLASHER NIGHT" : lvl.title;
-    ui.bannerSub.textContent = lvl.subtitle;
-    ui.banner.classList.add("visible");
-    setTimeout(() => ui.banner.classList.remove("visible"), 2700);
+  const scenery = new THREE.Group();
+  chunk.add(scenery);
+
+  const mist = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: CustomTextures.getMistSprite(),
+      color: 0x94a3b8,
+      transparent: true,
+      opacity: 0.30,
+      depthWrite: false
+    })
+  );
+  mist.scale.set(12, 3.8, 1);
+  mist.position.set((i % 2 === 0 ? -1 : 1) * 1.9, 1.15, 0);
+  chunk.add(mist);
+
+  scene.add(chunk);
+  roadChunks.push({ group: chunk, roadMesh, curbL, curbR, puddle, scenery, mist });
+}
+
+// ---- Weather Particle Systems ----
+const rainCount = 340;
+const rainGeo = new THREE.BufferGeometry();
+const rainPos = new Float32Array(rainCount * 3);
+for (let i = 0; i < rainCount; i++) {
+  rainPos[i * 3] = (Math.random() - 0.5) * 18;
+  rainPos[i * 3 + 1] = Math.random() * 14;
+  rainPos[i * 3 + 2] = 6 - Math.random() * 52;
+}
+rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
+const rainPoints = new THREE.Points(
+  rainGeo,
+  new THREE.PointsMaterial({ color: 0xbae6fd, size: 0.10, transparent: true, opacity: 0.58 })
+);
+scene.add(rainPoints);
+
+const emberCount = 130;
+const emberGeo = new THREE.BufferGeometry();
+const emberPos = new Float32Array(emberCount * 3);
+for (let i = 0; i < emberCount; i++) {
+  emberPos[i * 3] = (Math.random() - 0.5) * 14;
+  emberPos[i * 3 + 1] = Math.random() * 7;
+  emberPos[i * 3 + 2] = 5 - Math.random() * 45;
+}
+emberGeo.setAttribute("position", new THREE.BufferAttribute(emberPos, 3));
+const emberPoints = new THREE.Points(
+  emberGeo,
+  new THREE.PointsMaterial({ color: 0xfb923c, size: 0.16, transparent: true, opacity: 0.9 })
+);
+scene.add(emberPoints);
+
+// ---- Game State ----
+const state = {
+  mode: "MENU",
+  endless: false,
+  selectedMenuIdx: Math.max(0, Math.min(9, Save.data.unlockedLevel - 1)),
+  levelIdx: 0,
+  lane: 1,
+  playerX: 0,
+  playerY: 0,
+  playerVy: 0,
+  isJumping: false,
+  isSliding: false,
+  slideTimer: 0,
+  invulnTimer: 0,
+  adrenaline: 35,
+  adrenActiveTimer: 0,
+  battery: 100, // Level 4 Blackout Mechanic
+  dreamTimer: 6.0, // Level 2 Dream Shift Mechanic
+  dreamActive: 0,
+  turnWhipAngle: 0, // Level 7 & 10 90-degree Turn Whip Camera Feedback!
+  activeTurnGate: null,
+  chaserDist: 2.2,
+  lives: 3,
+  score: 0,
+  vhsCount: 0,
+  distance: 0,
+  waveCounter: 0,
+  runCycle: 0,
+  spawnTimer: 0.95,
+  lightningTimer: 5,
+  lightningFlash: 0,
+  cameraShake: 0,
+  jumpscareTimer: 0,
+  entities: []
+};
+
+function clearEntities() {
+  for (const e of state.entities) scene.remove(e.mesh);
+  state.entities.length = 0;
+  state.activeTurnGate = null;
+  ui.turnPrompt.classList.remove("visible");
+  ui.dreamOverlay.classList.remove("active");
+}
+
+function applyLevelTheme(lvl) {
+  document.documentElement.style.setProperty("--accent", lvl.accentHex);
+  skyMat.color.setHex(lvl.skyTint);
+  scene.fog.color.setHex(lvl.fogColor);
+  scene.fog.density = lvl.fogDensity;
+  moonMat.color.setHex(lvl.moonColor);
+  moonHaloMat.color.setHex(lvl.moonColor);
+  moonLight.color.setHex(lvl.moonColor);
+  hemiLight.color.setHex(lvl.ambientColor);
+  streetLampLight.color.setHex(lvl.lampColor);
+  bloomPass.strength = lvl.bloomStrength;
+
+  // Giant eclipsed Blood Moon on Level 10!
+  const moonScale = lvl.id === 10 ? 1.55 : 1.0;
+  moonMesh.scale.setScalar(moonScale);
+
+  const groundMat = pbrMats[lvl.groundTex] || pbrMats.road;
+  const curbMat = pbrMats[lvl.curbTex] || pbrMats.stone;
+  lineMat.visible = lvl.groundTex === "road";
+
+  roadChunks.forEach((c, idx) => {
+    c.group.position.z = -idx * CHUNK_LEN;
+    c.roadMesh.material = groundMat;
+    c.curbL.material = curbMat;
+    c.curbR.material = curbMat;
+    c.puddle.visible = !!lvl.rain || lvl.groundTex === "cobble" || lvl.groundTex === "road";
+    c.mist.material.color.setHex(lvl.moonColor);
+    populateSideScenery(c.scenery, lvl.sideTheme, pbrMats, lvl.lampColor);
+  });
+
+  rainPoints.visible = !!lvl.rain;
+  emberPoints.visible = !!lvl.embers;
+  setChaserType(lvl.killers[0]);
+}
+
+function showLevelBanner(lvl, endless = false) {
+  ui.bannerYear.textContent = endless ? "ENDLESS NIGHTMARE • 1980s" : `CHAPTER 0${lvl.id}`.replace("010", "10") + ` • ${lvl.year}`;
+  ui.bannerTitle.textContent = endless ? "SURVIVE TIL DAWN" : lvl.title;
+  ui.bannerMechanic.textContent = endless ? "ALL MECHANICS + ALL 5 SLASHERS" : `${lvl.mechanicBadge} • ♪ ${lvl.musicTitle.split(" (")[0]}`;
+  ui.bannerSub.textContent = lvl.subtitle;
+  ui.banner.classList.add("visible");
+  setTimeout(() => ui.banner.classList.remove("visible"), 3000);
+}
+
+function startLevel(idx, endless = false) {
+  audio.init();
+  audio.resume();
+  state.endless = endless;
+  state.levelIdx = Math.max(0, Math.min(HORROR_LEVELS.length - 1, idx));
+  const lvl = HORROR_LEVELS[state.levelIdx];
+
+  // Switch to this level's unique musical score!
+  audio.setTrack(lvl.musicTrack);
+
+  clearEntities();
+  applyLevelTheme(lvl);
+
+  state.lane = 1;
+  state.playerX = 0;
+  state.playerY = 0;
+  state.playerVy = 0;
+  state.isJumping = false;
+  state.isSliding = false;
+  state.slideTimer = 0;
+  state.invulnTimer = 1.2;
+  state.adrenActiveTimer = 0;
+  state.battery = 100;
+  state.dreamTimer = 5.5;
+  state.dreamActive = 0;
+  state.turnWhipAngle = 0;
+  state.chaserDist = 1.75;
+  state.distance = 0;
+  state.waveCounter = 0;
+  state.spawnTimer = 1.0;
+  state.cameraShake = 0.22;
+  state.mode = "PLAYING";
+
+  ui.menuScreen.classList.add("hidden");
+  ui.modal.classList.add("hidden");
+  ui.hud.classList.remove("hidden");
+  ui.batteryPanel.classList.toggle("hidden", lvl.mechanic !== "BLACKOUT_BATTERY");
+  ui.hudMusicNow.textContent = `♪ ${lvl.musicTitle}`;
+
+  updateHud();
+  showLevelBanner(lvl, endless);
+}
+
+function startNewRun(startIdx = 0, endless = false) {
+  state.lives = 3;
+  state.score = 0;
+  state.vhsCount = 0;
+  state.adrenaline = 35;
+  startLevel(startIdx, endless);
+}
+
+// ---- Spawning Waves + All 10 Unique Per-Level Gameplay Mechanics ----
+function spawnWave(lvl) {
+  state.waveCounter++;
+  const zSpawn = -94;
+  const mech = state.endless
+    ? ["SNAP_TRAPS", "SWINGING_PENDULUM", "COLLAPSED_PIER", "CROSSROADS_TURNS", "POSSESSED_CARS", "STEAM_GEYSERS"][state.waveCounter % 6]
+    : lvl.mechanic;
+
+  // 1. Crossroads 90-Degree Turn Gate (Levels 7 & 10, every 5th wave)
+  if ((mech === "CROSSROADS_TURNS" || mech === "BLOOD_GAUNTLET") && state.waveCounter % 5 === 0) {
+    const gate = createHazard("CROSSROADS_GATE", pbrMats);
+    gate.position.set(0, 0, zSpawn);
+    scene.add(gate);
+    state.entities.push({
+      category: "TURN_GATE",
+      mesh: gate,
+      turnDir: gate.userData.turnDir,
+      resolved: false,
+      speedBoost: 0
+    });
+    return;
   }
 
-  function startLevel(idx, endless = false) {
-    audio.init();
-    audio.resume();
-    state.endless = endless;
-    state.levelIdx = Math.max(0, Math.min(window.HORROR_LEVELS.length - 1, idx));
-    const lvl = window.HORROR_LEVELS[state.levelIdx];
-
-    clearEntities();
-    applyLevelTheme(lvl);
-
-    state.lane = 1;
-    state.playerX = 0;
-    state.playerY = 0;
-    state.playerVy = 0;
-    state.isJumping = false;
-    state.isSliding = false;
-    state.slideTimer = 0;
-    state.invulnTimer = 1.2;
-    state.adrenActiveTimer = 0;
-    state.chaserDist = 1.65; // Slasher starts right behind your back like Temple Run!
-    state.distance = 0;
-    state.spawnTimer = 0.9;
-    state.cameraShake = 0.25;
-    state.mode = "PLAYING";
-
-    ui.menuScreen.classList.add("hidden");
-    ui.modal.classList.add("hidden");
-    ui.hud.classList.remove("hidden");
-    updateHud();
-    showLevelBanner(lvl, endless);
+  // 2. Full-Road Swinging Butcher Pendulum Saw (Levels 5 & 10, every 3rd wave)
+  if ((mech === "SWINGING_PENDULUM" || mech === "BLOOD_GAUNTLET") && state.waveCounter % 3 === 0) {
+    const pend = createHazard("PENDULUM_SAW", pbrMats);
+    pend.position.set(0, 0, zSpawn);
+    scene.add(pend);
+    state.entities.push({
+      category: "PENDULUM",
+      mesh: pend,
+      pivot: pend.userData.pivot,
+      phase: Math.random() * Math.PI * 2,
+      speedBoost: 0
+    });
+    return;
   }
 
-  function startNewRun(startIdx = 0, endless = false) {
-    state.lives = 3;
-    state.score = 0;
-    state.vhsCount = 0;
-    state.adrenaline = 35;
-    startLevel(startIdx, endless);
+  const lanes = [0, 1, 2];
+  for (let i = lanes.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [lanes[i], lanes[j]] = [lanes[i], lanes[j]];
   }
 
-  // ---- Spawning Slashers, Temple-Run Multi-Lane Waves & Pickups ----
-  function spawnWave(lvl) {
-    const zSpawn = -92;
-    // Choose safe lane so every wave is 100% survivable with skill!
-    const lanes = [0, 1, 2];
-    // Shuffle lanes
-    for (let i = lanes.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [lanes[i], lanes[j]] = [lanes[j], lanes[i]];
-    }
+  const obstacleCount = Math.random() < 0.60 ? 2 : 1;
 
-    const obstacleCount = Math.random() < 0.58 ? 2 : 1;
+  for (let i = 0; i < obstacleCount; i++) {
+    const lane = lanes[i];
+    const lx = LANES[lane];
+    const roll = Math.random();
 
-    for (let i = 0; i < obstacleCount; i++) {
-      const lane = lanes[i];
-      const lx = LANES[lane];
-      const roll = Math.random();
-
-      if (roll < 0.52) {
-        // Spawn an Iconic 3D Slasher!
-        const killerPool = state.endless
-          ? ["JASON", "FREDDY", "CHUCKY", "MICHAEL", "LEATHERFACE"]
-          : lvl.killers;
-        const kType = killerPool[Math.floor(Math.random() * killerPool.length)];
-        const slasher = window.HorrorModels.createSlasher(kType);
-        slasher.mesh.position.set(lx, 0, zSpawn - i * 2.2);
-        // Face +Z toward the incoming player!
-        slasher.mesh.rotation.y = 0;
-        scene.add(slasher.mesh);
-
-        // Chucky is low enough to JUMP over; tall slashers block the lane (and some stalk laterally!)
-        const canShift = !isChucky(kType) && i === 0 && obstacleCount === 1 && Math.random() < 0.42;
+    // Level-specific signature hazard injection on primary slot!
+    if (i === 0 && roll < 0.44) {
+      if (mech === "SURPRISE_CRATES") {
+        const crate = createHazard("TOY_CRATE", pbrMats);
+        crate.position.set(lx, 0, zSpawn);
+        scene.add(crate);
         state.entities.push({
-          category: "SLASHER",
-          killerType: kType,
-          slasherRef: slasher,
-          mesh: slasher.mesh,
+          category: "TOY_CRATE",
+          mesh: crate,
           lane,
-          targetLane: canShift ? ((lane + (Math.random() < 0.5 ? 1 : 2)) % 3) : lane,
-          shifted: false,
-          hitRule: isChucky(kType) ? "JUMP" : "DODGE",
-          speedBoost: isChucky(kType) ? 8.5 : 4.2,
-          soundPlayed: false,
-          phase: Math.random() * Math.PI * 2
+          burst: false,
+          hitRule: "DODGE",
+          speedBoost: 0
         });
-      } else if (roll < 0.72) {
-        // Jumpable Low Hazard (Bear Trap or Fallen Forest Log)
-        const hKind = Math.random() < 0.55 ? "BEAR_TRAP" : "FALLEN_LOG";
-        const mesh = window.HorrorModels.createHazard(hKind, pbrMats);
-        mesh.position.set(lx, 0, zSpawn);
-        scene.add(mesh);
+        continue;
+      } else if (mech === "COLLAPSED_PIER" || (mech === "BLOOD_GAUNTLET" && Math.random() < 0.5)) {
+        const gap = createHazard("ABYSS_GAP", pbrMats);
+        gap.position.set(lx, 0, zSpawn);
+        scene.add(gap);
         state.entities.push({
           category: "HAZARD",
-          hazardKind: hKind,
-          mesh,
+          hazardKind: "ABYSS_GAP",
+          mesh: gap,
           lane,
           hitRule: "JUMP",
           speedBoost: 0
         });
-      } else if (roll < 0.90) {
-        // Slide-Under High Hazard (Swinging Meat Hooks / Saw Barricade)
-        const mesh = window.HorrorModels.createHazard("OVERHEAD_HOOKS", pbrMats);
-        mesh.position.set(lx, 0, zSpawn);
-        scene.add(mesh);
+        continue;
+      } else if (mech === "POSSESSED_CARS") {
+        const car = createHazard("POSSESSED_CAR", pbrMats);
+        car.position.set(lx, 0, zSpawn - 14);
+        scene.add(car);
         state.entities.push({
-          category: "HAZARD",
-          hazardKind: "OVERHEAD_HOOKS",
-          mesh,
+          category: "POSSESSED_CAR",
+          mesh: car,
           lane,
-          hitRule: "SLIDE",
-          speedBoost: 0
-        });
-      } else {
-        // Full-lane Gothic Stone Crypt / Blocker
-        const mesh = window.HorrorModels.createHazard("TOMBSTONE_CRYPT", pbrMats);
-        mesh.position.set(lx, 0, zSpawn);
-        scene.add(mesh);
-        state.entities.push({
-          category: "HAZARD",
-          hazardKind: "TOMBSTONE_CRYPT",
-          mesh,
-          lane,
+          honked: false,
           hitRule: "DODGE",
-          speedBoost: 0
+          speedBoost: 15.5
         });
-      }
-    }
-
-    // Spawn VHS Tape trail or Battery in the open lane!
-    const safeLane = lanes[obstacleCount];
-    if (safeLane !== undefined && Math.random() < 0.75) {
-      const isBattery = Math.random() < 0.22;
-      const count = isBattery ? 1 : 3;
-      for (let c = 0; c < count; c++) {
-        const pKind = isBattery ? "BATTERY" : "VHS";
-        const mesh = window.HorrorModels.createPickup(pKind);
-        mesh.position.set(LANES[safeLane], 0.95, zSpawn - c * 3.0);
-        scene.add(mesh);
+        continue;
+      } else if (mech === "STEAM_GEYSERS") {
+        const geyser = createHazard("STEAM_GEYSER", pbrMats);
+        geyser.position.set(lx, 0, zSpawn);
+        scene.add(geyser);
         state.entities.push({
-          category: "PICKUP",
-          pickupKind: pKind,
-          mesh,
-          lane: safeLane,
+          category: "STEAM_GEYSER",
+          mesh: geyser,
+          column: geyser.userData.column,
+          lane,
+          phase: Math.random() * Math.PI * 2,
+          activeJet: true,
           speedBoost: 0
         });
+        continue;
       }
     }
-  }
 
-  function isChucky(kType) {
-    return kType === "CHUCKY";
-  }
+    // Standard Slasher & Classic Horror Obstacle Mix
+    if (roll < 0.54) {
+      const killerPool = state.endless
+        ? ["JASON", "FREDDY", "CHUCKY", "MICHAEL", "LEATHERFACE"]
+        : lvl.killers;
+      const kType = killerPool[Math.floor(Math.random() * killerPool.length)];
+      const slasher = createSlasher(kType);
+      slasher.mesh.position.set(lx, 0, zSpawn - i * 2.4);
+      slasher.mesh.rotation.y = 0;
+      scene.add(slasher.mesh);
 
-  // ---- Controls: Temple Run One-Handed Swipes, Double-Tap Strobe & Keyboard ----
-  let touchX = 0;
-  let touchY = 0;
-  let touchHandled = false;
-  let lastTapTime = 0;
-
-  function moveLane(delta) {
-    if (state.mode !== "PLAYING") return;
-    const next = Math.max(0, Math.min(2, state.lane + delta));
-    if (next !== state.lane) {
-      state.lane = next;
-      audio.sfxSwipe();
-      vibrate(14, 90);
+      const isDoll = kType === "CHUCKY";
+      const canShift = !isDoll && i === 0 && obstacleCount === 1 && (mech === "DREAM_SHIFT" || Math.random() < 0.38);
+      state.entities.push({
+        category: "SLASHER",
+        killerType: kType,
+        slasherRef: slasher,
+        mesh: slasher.mesh,
+        lane,
+        targetLane: canShift ? ((lane + (Math.random() < 0.5 ? 1 : 2)) % 3) : lane,
+        shifted: false,
+        silentStalker: mech === "BLACKOUT_BATTERY" && kType === "MICHAEL",
+        hitRule: isDoll ? "JUMP" : "DODGE",
+        speedBoost: isDoll ? 8.8 : 4.4,
+        soundPlayed: false,
+        phase: Math.random() * Math.PI * 2
+      });
+    } else if (roll < 0.74) {
+      const hKind = (mech === "SNAP_TRAPS" || Math.random() < 0.6) ? "BEAR_TRAP" : "FALLEN_LOG";
+      const mesh = createHazard(hKind, pbrMats);
+      mesh.position.set(lx, 0, zSpawn);
+      scene.add(mesh);
+      state.entities.push({
+        category: "HAZARD",
+        hazardKind: hKind,
+        mesh,
+        lane,
+        snapped: false,
+        hitRule: "JUMP",
+        speedBoost: 0
+      });
+    } else if (roll < 0.90) {
+      const mesh = createHazard("OVERHEAD_HOOKS", pbrMats);
+      mesh.position.set(lx, 0, zSpawn);
+      scene.add(mesh);
+      state.entities.push({
+        category: "HAZARD",
+        hazardKind: "OVERHEAD_HOOKS",
+        mesh,
+        lane,
+        hitRule: "SLIDE",
+        speedBoost: 0
+      });
     } else {
-      // Grazing outer guardrail causes a Temple Run stumble — Chaser surges closer!
-      onStumble();
+      const mesh = createHazard("TOMBSTONE_CRYPT", pbrMats);
+      mesh.position.set(lx, 0, zSpawn);
+      scene.add(mesh);
+      state.entities.push({
+        category: "HAZARD",
+        hazardKind: "TOMBSTONE_CRYPT",
+        mesh,
+        lane,
+        hitRule: "DODGE",
+        speedBoost: 0
+      });
     }
   }
 
-  function triggerJump() {
-    if (state.mode !== "PLAYING") return;
-    if (!state.isJumping) {
-      state.isJumping = true;
-      state.isSliding = false;
-      state.playerVy = 10.8;
-      audio.sfxJump();
-      vibrate(22, 130);
+  // Pickups in the open lane (Glowing Pumpkins on Level 4 Blackout, VHS & Batteries elsewhere!)
+  const safeLane = lanes[obstacleCount];
+  if (safeLane !== undefined && Math.random() < 0.80) {
+    const isPumpkin = mech === "BLACKOUT_BATTERY" && Math.random() < 0.65;
+    const isBattery = !isPumpkin && Math.random() < 0.22;
+    const count = (isPumpkin || isBattery) ? 1 : 3;
+    const pKind = isPumpkin ? "PUMPKIN" : (isBattery ? "BATTERY" : "VHS");
+    for (let c = 0; c < count; c++) {
+      const mesh = createPickup(pKind);
+      mesh.position.set(LANES[safeLane], 0.95, zSpawn - c * 3.0);
+      scene.add(mesh);
+      state.entities.push({
+        category: "PICKUP",
+        pickupKind: pKind,
+        mesh,
+        lane: safeLane,
+        speedBoost: 0
+      });
+    }
+  }
+}
+
+// ---- Touch & Keyboard Controls (With 90° Crossroads Turn Support!) ----
+let touchX = 0;
+let touchY = 0;
+let touchHandled = false;
+let lastTapTime = 0;
+
+function handleHorizontalSwipe(dir) {
+  if (state.mode !== "PLAYING") return;
+
+  // Check if player is inside an active 90° Crossroads Turn Zone!
+  if (state.activeTurnGate && !state.activeTurnGate.resolved) {
+    if (dir === state.activeTurnGate.turnDir) {
+      executeCrossroadsTurn(state.activeTurnGate);
+      return;
     }
   }
 
-  function triggerSlide() {
-    if (state.mode !== "PLAYING") return;
-    state.isSliding = true;
-    state.slideTimer = 0.72;
-    if (state.isJumping) {
-      // Fast slam-down like Temple Run!
-      state.playerVy = -18.0;
-    }
-    audio.sfxSlide();
-    vibrate(20, 110);
+  const next = Math.max(0, Math.min(2, state.lane + dir));
+  if (next !== state.lane) {
+    state.lane = next;
+    audio.sfxSwipe();
+    vibrate(14, 90);
+  } else {
+    onStumble();
   }
+}
 
-  function triggerAdrenaline() {
-    if (state.mode !== "PLAYING") return;
-    if (state.adrenaline >= 100 && state.adrenActiveTimer <= 0) {
-      state.adrenaline = 0;
-      state.adrenActiveTimer = 5.0;
-      state.invulnTimer = 5.0;
-      state.chaserDist = 6.5;
-      state.lightningFlash = 0.85;
-      audio.sfxThunder();
-      vibrate(95, 255);
-      updateHud();
-    }
+function executeCrossroadsTurn(gateEntity) {
+  gateEntity.resolved = true;
+  scene.remove(gateEntity.mesh);
+  state.activeTurnGate = null;
+  ui.turnPrompt.classList.remove("visible");
+
+  // Whip camera & world 90 degrees smoothly!
+  state.turnWhipAngle = gateEntity.turnDir * 0.68;
+  state.score += 150;
+  state.adrenaline = Math.min(100, state.adrenaline + 22);
+  audio.sfxTurn();
+  vibrate(45, 200);
+}
+
+function triggerJump() {
+  if (state.mode !== "PLAYING") return;
+  if (!state.isJumping) {
+    state.isJumping = true;
+    state.isSliding = false;
+    state.playerVy = 11.0;
+    audio.sfxJump();
+    vibrate(22, 130);
   }
+}
 
-  function onStumble() {
-    if (state.invulnTimer > 0) return;
-    state.chaserDist = Math.max(1.25, state.chaserDist - 2.2);
-    state.cameraShake = 0.35;
-    vibrate(55, 190);
-  }
+function triggerSlide() {
+  if (state.mode !== "PLAYING") return;
+  state.isSliding = true;
+  state.slideTimer = 0.72;
+  if (state.isJumping) state.playerVy = -18.5;
+  audio.sfxSlide();
+  vibrate(20, 110);
+}
 
-  window.addEventListener("touchstart", (e) => {
-    if (e.target.closest("button") || e.target.closest(".level-card")) return;
-    const t = e.changedTouches[0];
-    touchX = t.clientX;
-    touchY = t.clientY;
-    touchHandled = false;
-
-    const now = performance.now();
-    if (now - lastTapTime < 260 && state.mode === "PLAYING") {
-      triggerAdrenaline();
-    }
-    lastTapTime = now;
-  }, { passive: true });
-
-  window.addEventListener("touchmove", (e) => {
-    if (touchHandled || state.mode !== "PLAYING") return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - touchX;
-    const dy = t.clientY - touchY;
-    const threshold = 28;
-    if (Math.abs(dx) > threshold || Math.abs(dy) > threshold) {
-      if (Math.abs(dx) > Math.abs(dy)) {
-        moveLane(dx > 0 ? 1 : -1);
-      } else {
-        if (dy < 0) triggerJump();
-        else triggerSlide();
-      }
-      touchHandled = true;
-    }
-  }, { passive: true });
-
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") moveLane(-1);
-    else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") moveLane(1);
-    else if (e.key === "ArrowUp" || e.key === "w" || e.key === "W" || e.key === " ") triggerJump();
-    else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") triggerSlide();
-    else if (e.key === "Shift" || e.key === "e") triggerAdrenaline();
-  });
-
-  // ---- Damage, Jumpscare & Level Clear Handling ----
-  function triggerBloodFlash() {
-    ui.bloodFlash.classList.add("active");
-    setTimeout(() => ui.bloodFlash.classList.remove("active"), 360);
-  }
-
-  function onPlayerHit(killerType) {
-    if (state.invulnTimer > 0 || state.adrenActiveTimer > 0) return;
-    state.lives--;
-    state.chaserDist = 1.3; // Slasher surges right behind you!
-    state.cameraShake = 0.75;
-    triggerBloodFlash();
+function triggerAdrenaline() {
+  if (state.mode !== "PLAYING") return;
+  if (state.adrenaline >= 100 && state.adrenActiveTimer <= 0) {
+    state.adrenaline = 0;
+    state.adrenActiveTimer = 5.0;
+    state.invulnTimer = 5.0;
+    state.battery = 100;
+    state.chaserDist = 6.5;
+    state.lightningFlash = 0.95;
+    audio.sfxThunder();
+    vibrate(95, 255);
     updateHud();
-
-    if (state.lives <= 0) {
-      // Dramatic 3D Slasher Jumpscare Camera Spin before Game Over!
-      audio.sfxSlasherHit(true);
-      vibrate(380, 255);
-      if (killerType) setChaserType(killerType);
-      state.mode = "JUMPSCARE";
-      state.jumpscareTimer = 1.35;
-      ui.chaseWarn.classList.remove("visible");
-    } else {
-      audio.sfxSlasherHit(false);
-      vibrate(180, 240);
-      state.invulnTimer = 1.75;
-    }
   }
+}
 
-  function finishGameOver() {
-    state.mode = "GAME_OVER";
-    if (state.score > Save.data.highScore) {
-      Save.data.highScore = Math.floor(state.score);
-      Save.save();
-    }
-    const lvl = window.HORROR_LEVELS[state.levelIdx];
+function onStumble() {
+  if (state.invulnTimer > 0) return;
+  state.chaserDist = Math.max(1.25, state.chaserDist - 2.1);
+  state.cameraShake = 0.35;
+  vibrate(55, 190);
+}
+
+window.addEventListener("touchstart", (e) => {
+  if (e.target.closest("button") || e.target.closest("#chapter-strip")) return;
+  const t = e.changedTouches[0];
+  touchX = t.clientX;
+  touchY = t.clientY;
+  touchHandled = false;
+
+  const now = performance.now();
+  if (now - lastTapTime < 260 && state.mode === "PLAYING") triggerAdrenaline();
+  lastTapTime = now;
+}, { passive: true });
+
+window.addEventListener("touchmove", (e) => {
+  if (touchHandled || state.mode !== "PLAYING") return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - touchX;
+  const dy = t.clientY - touchY;
+  if (Math.abs(dx) > 26 || Math.abs(dy) > 26) {
+    if (Math.abs(dx) > Math.abs(dy)) handleHorizontalSwipe(dx > 0 ? 1 : -1);
+    else if (dy < 0) triggerJump();
+    else triggerSlide();
+    touchHandled = true;
+  }
+}, { passive: true });
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") handleHorizontalSwipe(-1);
+  else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") handleHorizontalSwipe(1);
+  else if (e.key === "ArrowUp" || e.key === "w" || e.key === "W" || e.key === " ") triggerJump();
+  else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") triggerSlide();
+  else if (e.key === "Shift" || e.key === "e") triggerAdrenaline();
+});
+
+// ---- Damage, Jumpscare & Progression ----
+function triggerBloodFlash() {
+  ui.bloodFlash.classList.add("active");
+  setTimeout(() => ui.bloodFlash.classList.remove("active"), 340);
+}
+
+function onPlayerHit(killerType) {
+  if (state.invulnTimer > 0 || state.adrenActiveTimer > 0) return;
+  state.lives--;
+  state.chaserDist = 1.3;
+  state.cameraShake = 0.78;
+  triggerBloodFlash();
+  updateHud();
+
+  if (state.lives <= 0) {
+    audio.sfxSlasherHit(true);
+    vibrate(380, 255);
+    if (killerType) setChaserType(killerType);
+    state.mode = "JUMPSCARE";
+    state.jumpscareTimer = 1.35;
+    ui.chaseWarn.classList.remove("visible");
+    ui.turnPrompt.classList.remove("visible");
+  } else {
+    audio.sfxSlasherHit(false);
+    vibrate(180, 240);
+    state.invulnTimer = 1.75;
+  }
+}
+
+function persistProgress() {
+  if (state.score > Save.data.highScore) Save.data.highScore = Math.floor(state.score);
+  Save.data.totalVhs += state.vhsCount;
+  state.vhsCount = 0;
+  Save.save();
+}
+
+function finishGameOver() {
+  state.mode = "GAME_OVER";
+  persistProgress();
+  const lvl = HORROR_LEVELS[state.levelIdx];
+  openModal(
+    "CLAIMED BY THE NIGHT",
+    "YOU WERE CAUGHT",
+    `${state.endless ? "Endless Nightmare" : `Chapter ${lvl.id}: ${lvl.title}`}\nDistance: ${Math.floor(state.distance)}m  •  Score: ${Math.floor(state.score).toLocaleString()}`,
+    "TRY AGAIN",
+    () => startNewRun(state.levelIdx, state.endless),
+    "CHAPTER SELECT",
+    () => showMainMenu()
+  );
+}
+
+function onLevelComplete() {
+  audio.sfxLevelClear();
+  vibrate(110, 200);
+  ui.chaseWarn.classList.remove("visible");
+  ui.turnPrompt.classList.remove("visible");
+
+  if (state.levelIdx + 1 < HORROR_LEVELS.length) {
+    Save.data.unlockedLevel = Math.max(Save.data.unlockedLevel, state.levelIdx + 2);
+    state.selectedMenuIdx = state.levelIdx + 1;
+    persistProgress();
+    state.mode = "LEVEL_CLEAR";
+    const nextLvl = HORROR_LEVELS[state.levelIdx + 1];
     openModal(
-      "CLAIMED BY THE DARK",
-      "YOU WERE CAUGHT",
-      `Slain on ${state.endless ? "Endless Survival" : `Level ${lvl.id}: ${lvl.title}`}\nDistance: ${Math.floor(state.distance)}m  •  Score: ${Math.floor(state.score)}`,
-      "RUN AGAIN",
-      () => startNewRun(state.levelIdx, state.endless),
+      `CHAPTER ${state.levelIdx + 1} SURVIVED`,
+      "ESCAPED THE SLASHER",
+      `Next Chapter: ${nextLvl.title} (${nextLvl.year})\nTwist: ${nextLvl.mechanicBadge}\nMusic: ♪ ${nextLvl.musicTitle}`,
+      `PLAY CHAPTER ${nextLvl.id}`,
+      () => startLevel(state.levelIdx + 1, false),
+      "CHAPTER SELECT",
+      () => showMainMenu()
+    );
+  } else {
+    Save.data.unlockedLevel = 10;
+    persistProgress();
+    state.mode = "VICTORY";
+    openModal(
+      "DAWN BREAKS • 1989",
+      "THE FINAL GIRL SURVIVED",
+      `All 10 horror chapters & all 5 slashers conquered!\nFinal Score: ${Math.floor(state.score).toLocaleString()}`,
+      "ENTER ENDLESS NIGHT",
+      () => startNewRun(9, true),
       "MAIN MENU",
       () => showMainMenu()
     );
   }
+}
 
-  function onLevelComplete() {
-    audio.sfxLevelClear();
-    vibrate(110, 200);
-    ui.chaseWarn.classList.remove("visible");
+function openModal(tag, title, desc, primaryLabel, onPrimary, secondaryLabel, onSecondary) {
+  ui.modalTag.textContent = tag;
+  ui.modalTitle.textContent = title;
+  ui.modalDesc.textContent = desc;
+  ui.modalPrimary.textContent = primaryLabel;
+  ui.modalPrimary.onclick = onPrimary;
+  ui.modalSecondary.textContent = secondaryLabel;
+  ui.modalSecondary.onclick = onSecondary;
+  ui.modal.classList.remove("hidden");
+}
 
-    if (state.score > Save.data.highScore) Save.data.highScore = Math.floor(state.score);
+// ---- Boutique Live-Preview Chapter Selector UI ----
+function selectMenuChapter(idx) {
+  state.selectedMenuIdx = idx;
+  const lvl = HORROR_LEVELS[idx];
+  const unlocked = lvl.id <= Save.data.unlockedLevel;
 
-    if (state.levelIdx + 1 < window.HORROR_LEVELS.length) {
-      Save.data.unlockedLevel = Math.max(Save.data.unlockedLevel, state.levelIdx + 2);
-      Save.save();
-      state.mode = "LEVEL_CLEAR";
-      const nextLvl = window.HORROR_LEVELS[state.levelIdx + 1];
-      openModal(
-        `LEVEL ${state.levelIdx + 1} SURVIVED`,
-        "ESCAPED THE SLASHER!",
-        `Next Nightmare: Level ${nextLvl.id} — ${nextLvl.title} (${nextLvl.year})\nScore: ${Math.floor(state.score)}  •  Lives Remaining: ${state.lives}`,
-        `ENTER LEVEL ${nextLvl.id}`,
-        () => startLevel(state.levelIdx + 1, false),
-        "MAIN MENU",
-        () => showMainMenu()
-      );
-    } else {
-      Save.data.unlockedLevel = 10;
-      Save.save();
-      state.mode = "VICTORY";
-      openModal(
-        "DAWN BREAKS • 1989",
-        "THE FINAL GIRL SURVIVED!",
-        `You outran Jason, Freddy, Chucky, Michael & Leatherface across all 10 horror levels!\nFinal Score: ${Math.floor(state.score)}`,
-        "ENDLESS NIGHTMARE MODE",
-        () => startNewRun(9, true),
-        "MAIN MENU",
-        () => showMainMenu()
-      );
-    }
+  // Live-update 3D world behind the glass menu to showcase this level's lighting, sky & props!
+  state.levelIdx = idx;
+  applyLevelTheme(lvl);
+
+  ui.selCard.style.borderLeftColor = lvl.accentHex;
+  ui.selTag.style.color = lvl.accentHex;
+  ui.selTag.textContent = `CHAPTER ${lvl.id < 10 ? "0" + lvl.id : lvl.id} • ${lvl.year}`;
+  ui.selMechanic.textContent = lvl.mechanicBadge;
+  ui.selTitle.textContent = lvl.title;
+  ui.selDesc.textContent = lvl.subtitle;
+  ui.selMusic.textContent = lvl.musicTitle;
+  ui.selKillers.textContent = lvl.killers.join(" • ");
+
+  if (unlocked) {
+    ui.btnPlayLabel.textContent = `RUN CHAPTER ${lvl.id}`;
+    ui.btnPlaySelected.style.opacity = "1";
+    ui.btnPlaySelected.onclick = () => startNewRun(idx, false);
+  } else {
+    ui.btnPlayLabel.textContent = `LOCKED (CLEAR CH ${lvl.id - 1})`;
+    ui.btnPlaySelected.style.opacity = "0.55";
+    ui.btnPlaySelected.onclick = () => startNewRun(Save.data.unlockedLevel - 1, false);
   }
 
-  function openModal(tag, title, desc, primaryLabel, onPrimary, secondaryLabel, onSecondary) {
-    ui.modalTag.textContent = tag;
-    ui.modalTitle.textContent = title;
-    ui.modalDesc.textContent = desc;
-    ui.modalPrimary.textContent = primaryLabel;
-    ui.modalPrimary.onclick = onPrimary;
-    ui.modalSecondary.textContent = secondaryLabel;
-    ui.modalSecondary.onclick = onSecondary;
-    ui.modal.classList.remove("hidden");
-  }
+  Array.from(ui.chapterStrip.children).forEach((el, i) => {
+    el.classList.toggle("active", i === idx);
+  });
+}
 
-  function showMainMenu() {
-    state.mode = "MENU";
-    clearEntities();
-    ui.hud.classList.add("hidden");
-    ui.modal.classList.add("hidden");
-    ui.chaseWarn.classList.remove("visible");
-    ui.menuScreen.classList.remove("hidden");
-    renderMenuGrid();
-  }
+function renderMenuUI() {
+  ui.uiBestScore.textContent = Save.data.highScore.toLocaleString();
+  ui.uiUnlocked.textContent = `${Save.data.unlockedLevel} / 10`;
+  ui.uiVhsTotal.textContent = Save.data.totalVhs.toLocaleString();
 
-  function renderMenuGrid() {
-    ui.bestScoreLabel.textContent = `HIGH SCORE: ${Save.data.highScore}  •  UNLOCKED: ${Save.data.unlockedLevel}/10`;
-    ui.levelGrid.innerHTML = "";
-    window.HORROR_LEVELS.forEach((lvl, idx) => {
-      const unlocked = lvl.id <= Save.data.unlockedLevel;
-      const card = document.createElement("button");
-      card.className = "level-card" + (unlocked ? "" : " locked");
-      card.style.setProperty("--accent", lvl.accentHex);
-      card.innerHTML = `
-        <span class="lvl-num">LVL ${lvl.id} • ${lvl.year}</span>
-        <span class="lvl-name">${unlocked ? lvl.title : "🔒 " + lvl.title}</span>
-        <span class="lvl-killers">${lvl.killers.join(" • ")}</span>
-      `;
-      if (unlocked) {
-        card.onclick = () => startNewRun(idx, false);
-      }
-      ui.levelGrid.appendChild(card);
-    });
-  }
+  ui.chapterStrip.innerHTML = "";
+  HORROR_LEVELS.forEach((lvl, idx) => {
+    const unlocked = lvl.id <= Save.data.unlockedLevel;
+    const pill = document.createElement("button");
+    pill.className = "chap-pill" + (unlocked ? "" : " locked") + (idx === state.selectedMenuIdx ? " active" : "");
+    pill.style.setProperty("--pill-accent", lvl.accentHex);
 
-  function updateHud() {
-    const lvl = window.HORROR_LEVELS[state.levelIdx];
-    ui.hudLevel.textContent = state.endless
-      ? `ENDLESS • ${Math.floor(state.distance)}m`
-      : `LVL ${lvl.id}/10 • ${lvl.title}`;
-    ui.hudScore.textContent = Math.floor(state.score).toLocaleString();
-    ui.hudLives.textContent = "♥".repeat(Math.max(0, state.lives)) + "♡".repeat(Math.max(0, 3 - state.lives));
+    const lockSvg = unlocked
+      ? `<span>${lvl.year}</span>`
+      : `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
 
-    const prog = state.endless ? 1 : Math.min(1, state.distance / lvl.targetDist);
-    ui.hudProgFill.style.width = `${(prog * 100).toFixed(1)}%`;
-    ui.hudProgFill.style.background = lvl.accentHex;
-
-    ui.hudAdrenFill.style.width = `${Math.min(100, state.adrenaline).toFixed(0)}%`;
-    if (state.adrenaline >= 100) {
-      ui.adrenBtn.classList.add("ready");
-    } else {
-      ui.adrenBtn.classList.remove("ready");
-    }
-  }
-
-  // ---- UI Button Wiring ----
-  document.getElementById("btn-play-story").onclick = () => {
-    startNewRun(Save.data.unlockedLevel - 1, false);
-  };
-  document.getElementById("btn-play-endless").onclick = () => {
-    startNewRun(9, true);
-  };
-  ui.adrenBtn.onclick = () => triggerAdrenaline();
-  ui.muteBtn.onclick = () => {
-    audio.init();
-    const muted = audio.toggleMute();
-    ui.muteBtn.textContent = muted ? "🔇" : "🔊";
-  };
-  ui.pauseBtn.onclick = () => {
-    if (state.mode === "PLAYING") {
-      state.mode = "PAUSED";
-      audio.pause();
-      openModal(
-        "PAUSED",
-        "CATCH YOUR BREATH",
-        "They are still out there in the fog...",
-        "RESUME RUN",
-        () => {
-          ui.modal.classList.add("hidden");
-          state.mode = "PLAYING";
-          audio.resume();
-        },
-        "QUIT TO MENU",
-        () => {
-          audio.resume();
-          showMainMenu();
-        }
-      );
-    }
-  };
-
-  window.onAndroidBack = function () {
-    if (state.mode === "PLAYING") {
-      ui.pauseBtn.click();
-    } else if (state.mode === "PAUSED") {
-      ui.modalPrimary.click();
-    }
-  };
-  window.onAppPause = function () {
-    audio.pause();
-  };
-  window.onAppResume = function () {
-    if (state.mode === "PLAYING") audio.resume();
-  };
-
-  // ---- Character Procedural 3D Animation Helpers ----
-  function animateHero(dt, speed) {
-    state.runCycle += dt * speed * 0.52;
-    const c = state.runCycle;
-
-    // Smooth lateral lane interpolation + realistic Temple Run body lean!
-    const targetX = LANES[state.lane];
-    const diffX = targetX - state.playerX;
-    state.playerX += diffX * Math.min(1, dt * 13.5);
-    hero.mesh.position.x = state.playerX;
-    hero.mesh.position.y = state.playerY;
-    hero.mesh.rotation.z = -diffX * 0.16;
-    hero.mesh.rotation.y = Math.PI - diffX * 0.12; // Heroine faces -Z (running forward into screen!)
-    // Wait: let's check coordinate orientation!
-    // In our model builder: flashlight was placed at z = -0.05 with beamCone at -Z.
-    // Let's keep hero.mesh.rotation.y = -diffX * 0.14 so -Z is forward into the road!
-    hero.mesh.rotation.y = -diffX * 0.14;
-
-    if (state.isSliding) {
-      hero.hips.position.y = 0.48;
-      hero.torso.rotation.x = -0.85;
-      hero.leftLeg.hipJoint.rotation.x = 1.15;
-      hero.leftLeg.knee.rotation.x = -0.25;
-      hero.rightLeg.hipJoint.rotation.x = 0.45;
-      hero.rightLeg.knee.rotation.x = -1.2;
-      hero.leftArm.shoulder.rotation.x = 0.5;
-      hero.rightArm.shoulder.rotation.x = 0.7;
-    } else if (state.isJumping) {
-      hero.hips.position.y = 0.98;
-      hero.torso.rotation.x = 0.22;
-      hero.leftLeg.hipJoint.rotation.x = 0.65;
-      hero.leftLeg.knee.rotation.x = -0.95;
-      hero.rightLeg.hipJoint.rotation.x = -0.35;
-      hero.rightLeg.knee.rotation.x = -0.65;
-      hero.leftArm.shoulder.rotation.x = -0.8;
-      hero.rightArm.shoulder.rotation.x = 0.55;
-      hero.rightArm.elbow.rotation.x = 0.45;
-    } else {
-      // Full athletic terror sprint!
-      const stride = Math.sin(c);
-      const bounce = Math.abs(Math.cos(c)) * 0.085;
-      hero.hips.position.y = 0.95 + bounce;
-      hero.torso.rotation.x = 0.20 + Math.sin(c * 2) * 0.04;
-      hero.torso.rotation.y = -stride * 0.14;
-
-      hero.leftLeg.hipJoint.rotation.x = stride * 0.92;
-      hero.leftLeg.knee.rotation.x = -Math.max(0, -stride) * 1.35 - 0.15;
-      hero.rightLeg.hipJoint.rotation.x = -stride * 0.92;
-      hero.rightLeg.knee.rotation.x = -Math.max(0, stride) * 1.35 - 0.15;
-
-      // Left arm pumps; right arm aims the 80s flashlight ahead with subtle bob!
-      hero.leftArm.shoulder.rotation.x = -stride * 0.85;
-      hero.leftArm.elbow.rotation.x = 0.65;
-      hero.rightArm.shoulder.rotation.x = 0.52 + Math.sin(c * 2) * 0.08;
-      hero.rightArm.elbow.rotation.x = 0.52;
-
-      // Bouncing 80s feathered hair + occasional terrified glance over shoulder when chaser is close!
-      hero.hairGroup.rotation.x = 0.15 + Math.sin(c * 2) * 0.12;
-      hero.headGroup.rotation.y = state.chaserDist < 2.2 ? Math.sin(c * 0.35) * 0.42 : 0;
-    }
-
-    // Invulnerability / Adrenaline shimmer
-    hero.mesh.visible = !(state.invulnTimer > 0 && state.adrenActiveTimer <= 0 && Math.floor(state.invulnTimer * 16) % 2 === 0);
-
-    // Aim real 3D SpotLight from her flashlight down the wet road
-    const fx = state.playerX + 0.22;
-    const fy = state.playerY + (state.isSliding ? 0.65 : 1.32);
-    flashSpot.position.set(fx, fy, -0.25);
-    flashSpot.target.position.set(state.playerX * 0.65, 0.2, -22);
-    flashSpot.intensity = state.adrenActiveTimer > 0 ? 11.5 : 5.4;
-    flashSpot.color.setHex(state.adrenActiveTimer > 0 ? 0xbae6fd : 0xfff3d1);
-    heroRim.position.set(state.playerX, state.playerY + 1.6, 1.4);
-  }
-
-  function animateSlasher(s, t, lunging = false) {
-    const stride = Math.sin(t);
-    s.hips.position.y = (0.95 + Math.abs(Math.cos(t)) * 0.06) * s.scale;
-    s.leftLeg.rotation.x = stride * 0.78;
-    s.rightLeg.rotation.x = -stride * 0.78;
-    s.leftArm.rotation.x = -stride * 0.55;
-    if (lunging) {
-      // Raise machete / chainsaw / razor glove and slash downward!
-      s.rightArm.rotation.x = -1.35 + Math.sin(t * 1.7) * 0.85;
-    } else {
-      s.rightArm.rotation.x = -0.65 + Math.sin(t) * 0.35;
-    }
-  }
-
-  // ---- Main 60-120fps Render & Physics Loop ----
-  let lastTime = performance.now();
-
-  function tick(now) {
-    requestAnimationFrame(tick);
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
-    lastTime = now;
-
-    const lvl = window.HORROR_LEVELS[state.levelIdx];
-
-    if (state.mode === "MENU") {
-      // Atmospheric live 3D background preview behind menu
-      const idleSpeed = 7.5;
-      scrollWorld(dt, idleSpeed);
-      animateHero(dt, idleSpeed * 0.6);
-      chaser.mesh.visible = false;
-      camera.position.set(Math.sin(now * 0.0005) * 0.9, 3.2, 5.2);
-      camera.lookAt(0, 1.3, -12);
-      renderer.render(scene, camera);
-      return;
-    }
-
-    if (state.mode === "JUMPSCARE") {
-      // Terrifying close-up 3D Slasher Jumpscare when lives hit 0!
-      state.jumpscareTimer -= dt;
-      chaser.mesh.visible = true;
-      chaser.mesh.position.set(state.playerX, 0, -1.35);
-      chaser.mesh.rotation.y = 0; // Face directly into camera!
-      animateSlasher(chaser, now * 0.022, true);
-
-      const shake = (Math.random() - 0.5) * 0.16;
-      camera.position.set(
-        state.playerX + shake,
-        1.45 * chaser.scale + shake,
-        0.55
-      );
-      camera.lookAt(state.playerX, 1.48 * chaser.scale, -1.35);
-      flashSpot.position.set(state.playerX, 1.6, 0.8);
-      flashSpot.target.position.set(state.playerX, 1.45 * chaser.scale, -1.35);
-      flashSpot.intensity = 9.0;
-
-      renderer.render(scene, camera);
-      if (state.jumpscareTimer <= 0) {
-        finishGameOver();
-      }
-      return;
-    }
-
-    if (state.mode !== "PLAYING") {
-      renderer.render(scene, camera);
-      return;
-    }
-
-    // ---- Active Gameplay Update ----
-    const speedBonus = state.endless
-      ? Math.min(18, state.distance * 0.012)
-      : (state.distance / lvl.targetDist) * 4.5;
-    const adrenBoost = state.adrenActiveTimer > 0 ? 9.5 : 0;
-    const speed = lvl.baseSpeed + speedBonus + adrenBoost;
-
-    state.distance += speed * dt * 0.42;
-    state.score += speed * dt * (state.adrenActiveTimer > 0 ? 3.2 : 1.5);
-
-    if (state.invulnTimer > 0) state.invulnTimer -= dt;
-    if (state.adrenActiveTimer > 0) state.adrenActiveTimer -= dt;
-    if (state.cameraShake > 0) state.cameraShake = Math.max(0, state.cameraShake - dt * 1.8);
-
-    // Jump & Gravity Physics
-    if (state.isJumping || state.playerY > 0) {
-      state.playerY += state.playerVy * dt;
-      state.playerVy -= 28.5 * dt;
-      if (state.playerY <= 0) {
-        state.playerY = 0;
-        state.playerVy = 0;
-        state.isJumping = false;
-      }
-    }
-
-    if (state.isSliding) {
-      state.slideTimer -= dt;
-      if (state.slideTimer <= 0) state.isSliding = false;
-    }
-
-    // Temple Run Chaser Slasher Distance & Warning
-    state.chaserDist = Math.min(5.8, state.chaserDist + dt * 0.36);
-    chaser.mesh.visible = state.chaserDist < 4.9;
-    if (chaser.mesh.visible) {
-      chaser.mesh.position.set(
-        chaser.mesh.position.x + (state.playerX - chaser.mesh.position.x) * Math.min(1, dt * 7),
-        0,
-        state.chaserDist
-      );
-      chaser.mesh.rotation.y = Math.PI;
-      animateSlasher(chaser, state.runCycle * 1.08, state.chaserDist < 2.2);
-    }
-    if (state.chaserDist < 2.25) {
-      ui.chaseWarn.classList.add("visible");
-    } else {
-      ui.chaseWarn.classList.remove("visible");
-    }
-
-    // Scroll 3D Road, Streetlamps & Weather
-    scrollWorld(dt, speed);
-    animateHero(dt, speed);
-
-    // Lightning Storms
-    if (lvl.lightning) {
-      state.lightningTimer -= dt;
-      if (state.lightningTimer <= 0) {
-        state.lightningFlash = 1.0;
-        state.lightningTimer = 4.5 + Math.random() * 6.5;
-        audio.sfxThunder();
-      }
-    }
-    if (state.lightningFlash > 0) {
-      state.lightningFlash = Math.max(0, state.lightningFlash - dt * 2.8);
-      moonLight.intensity = 1.45 + state.lightningFlash * 5.5;
-    } else {
-      moonLight.intensity = 1.45;
-    }
-
-    // Spawn Incoming Slashers & Obstacles
-    state.spawnTimer -= dt;
-    if (state.spawnTimer <= 0) {
-      spawnWave(lvl);
-      const baseGap = Math.max(0.56, 1.18 - state.levelIdx * 0.048);
-      state.spawnTimer = baseGap + Math.random() * 0.42;
-    }
-
-    // Update Entities & Check 3D Collisions
-    let minKillerZ = 99;
-    for (let i = state.entities.length - 1; i >= 0; i--) {
-      const e = state.entities[i];
-      e.mesh.position.z += (speed + (e.speedBoost || 0)) * dt;
-
-      if (e.category === "PICKUP") {
-        e.mesh.rotation.y += dt * 3.2;
-        if (Math.abs(e.mesh.position.z) < 1.1 && Math.abs(e.mesh.position.x - state.playerX) < 0.95) {
-          audio.sfxPickup();
-          vibrate(15, 100);
-          if (e.pickupKind === "VHS") {
-            state.score += 75;
-            state.vhsCount++;
-            state.adrenaline = Math.min(100, state.adrenaline + 8);
-          } else {
-            state.adrenaline = Math.min(100, state.adrenaline + 38);
-          }
-          scene.remove(e.mesh);
-          state.entities.splice(i, 1);
-          continue;
-        }
-      } else {
-        if (e.category === "SLASHER") {
-          e.phase += dt * 11;
-          const distZ = Math.abs(e.mesh.position.z);
-          if (distZ < minKillerZ) minKillerZ = distZ;
-
-          // Lateral lane-stalk ambush when 26m away!
-          if (!e.shifted && e.targetLane !== e.lane && e.mesh.position.z > -28) {
-            e.shifted = true;
-            e.lane = e.targetLane;
-          }
-          const targetLX = LANES[e.lane];
-          e.mesh.position.x += (targetLX - e.mesh.position.x) * Math.min(1, dt * 6.5);
-
-          // Signature Slasher Audio Cue when closing within 18m!
-          if (!e.soundPlayed && e.mesh.position.z > -19) {
-            e.soundPlayed = true;
-            if (e.killerType === "LEATHERFACE") audio.sfxChainsaw();
-            else if (e.killerType === "FREDDY" || e.killerType === "JASON") audio.sfxBladeScrape();
-          }
-
-          animateSlasher(e.slasherRef, e.phase, e.mesh.position.z > -12);
-        }
-
-        // Precise 3D Bounding Collision Check around Z = 0
-        if (e.mesh.position.z > -0.78 && e.mesh.position.z < 0.72) {
-          const lateralDist = Math.abs(e.mesh.position.x - state.playerX);
-          if (lateralDist < 0.82) {
-            let avoided = false;
-            if (e.hitRule === "JUMP" && state.playerY > 0.82) avoided = true;
-            if (e.hitRule === "SLIDE" && state.isSliding && state.playerY < 0.35) avoided = true;
-
-            if (avoided) {
-              // Reward stylish jump/slide dodge with Adrenaline + Score!
-              if (!e.dodgedScored) {
-                e.dodgedScored = true;
-                state.adrenaline = Math.min(100, state.adrenaline + 14);
-                state.score += 50;
-              }
-            } else if (!e.hasHit) {
-              e.hasHit = true;
-              onPlayerHit(e.killerType || lvl.killers[0]);
-            }
-          } else if (lateralDist < 2.4 && !e.nearMissScored && e.category === "SLASHER") {
-            // Near-miss adrenaline boost!
-            e.nearMissScored = true;
-            state.adrenaline = Math.min(100, state.adrenaline + 7);
-          }
-        }
-      }
-
-      if (e.mesh.position.z > 9) {
-        scene.remove(e.mesh);
-        state.entities.splice(i, 1);
-      }
-    }
-
-    // Dynamic Audio Dread based on level, speed, and slasher proximity
-    const prox = minKillerZ < 24 ? (1 - minKillerZ / 24) : 0;
-    const chaseProx = state.chaserDist < 2.5 ? 0.35 : 0;
-    audio.tension = Math.min(1, (state.levelIdx / 9) * 0.45 + prox * 0.4 + chaseProx);
-
-    // Temple Run Dynamic Behind-the-Back 3D Chase Camera
-    const camTargetX = state.playerX * 0.72;
-    const camTargetY = 2.95 + state.playerY * 0.38 - (state.isSliding ? 0.45 : 0);
-    const camTargetZ = state.adrenActiveTimer > 0 ? 5.75 : 4.85;
-    camera.position.x += (camTargetX - camera.position.x) * Math.min(1, dt * 8.5);
-    camera.position.y += (camTargetY - camera.position.y) * Math.min(1, dt * 8.5);
-    camera.position.z += (camTargetZ - camera.position.z) * Math.min(1, dt * 6.0);
-
-    if (state.cameraShake > 0) {
-      camera.position.x += (Math.random() - 0.5) * state.cameraShake;
-      camera.position.y += (Math.random() - 0.5) * state.cameraShake;
-    }
-    camera.lookAt(state.playerX * 0.45, 1.25 + state.playerY * 0.2, -11);
-
-    updateHud();
-
-    // Check Story Level Completion
-    if (!state.endless && state.distance >= lvl.targetDist && state.mode === "PLAYING") {
-      onLevelComplete();
-    }
-
-    renderer.render(scene, camera);
-  }
-
-  function scrollWorld(dt, speed) {
-    for (const c of roadChunks) {
-      c.group.position.z += speed * dt;
-      if (c.group.position.z > CHUNK_LEN) {
-        c.group.position.z -= NUM_CHUNKS * CHUNK_LEN;
-      }
-    }
-
-    streetLampLight.position.z += speed * dt;
-    if (streetLampLight.position.z > 6) {
-      streetLampLight.position.z = -24;
-      streetLampLight.position.x = -streetLampLight.position.x;
-    }
-
-    if (rainPoints.visible) {
-      const arr = rainGeo.attributes.position.array;
-      for (let i = 0; i < rainCount; i++) {
-        arr[i * 3 + 1] -= 26 * dt;
-        arr[i * 3 + 2] += speed * 0.85 * dt;
-        if (arr[i * 3 + 1] < 0 || arr[i * 3 + 2] > 7) {
-          arr[i * 3] = (Math.random() - 0.5) * 18;
-          arr[i * 3 + 1] = 10 + Math.random() * 5;
-          arr[i * 3 + 2] = -46 + Math.random() * 36;
-        }
-      }
-      rainGeo.attributes.position.needsUpdate = true;
-    }
-
-    if (emberPoints.visible) {
-      const arr = emberGeo.attributes.position.array;
-      for (let i = 0; i < emberCount; i++) {
-        arr[i * 3] += Math.sin(lastTime * 0.002 + i) * dt * 0.8;
-        arr[i * 3 + 1] += 1.6 * dt;
-        arr[i * 3 + 2] += speed * 0.55 * dt;
-        if (arr[i * 3 + 1] > 8 || arr[i * 3 + 2] > 6) {
-          arr[i * 3] = (Math.random() - 0.5) * 14;
-          arr[i * 3 + 1] = 0.2 + Math.random() * 2;
-          arr[i * 3 + 2] = -44 + Math.random() * 28;
-        }
-      }
-      emberGeo.attributes.position.needsUpdate = true;
-    }
-  }
-
-  window.addEventListener("resize", () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    pill.innerHTML = `
+      <div class="cp-num"><span>CH ${lvl.id}</span>${lockSvg}</div>
+      <div class="cp-name">${lvl.title}</div>
+    `;
+    pill.onclick = () => {
+      audio.init();
+      audio.setTrack(0);
+      selectMenuChapter(idx);
+    };
+    ui.chapterStrip.appendChild(pill);
   });
 
-  // Boot into Level 1 atmospheric 3D backdrop behind Title Screen
-  applyLevelTheme(window.HORROR_LEVELS[0]);
-  renderMenuGrid();
+  selectMenuChapter(state.selectedMenuIdx);
+}
+
+function showMainMenu() {
+  state.mode = "MENU";
+  audio.setTrack(0);
+  clearEntities();
+  ui.hud.classList.add("hidden");
+  ui.modal.classList.add("hidden");
+  ui.chaseWarn.classList.remove("visible");
+  ui.menuScreen.classList.remove("hidden");
+  renderMenuUI();
+}
+
+function updateHud() {
+  const lvl = HORROR_LEVELS[state.levelIdx];
+  const prog = state.endless ? 1 : Math.min(1, state.distance / lvl.targetDist);
+
+  ui.hudLevel.textContent = state.endless
+    ? `ENDLESS • ${Math.floor(state.distance)}m`
+    : `CH ${lvl.id} • ${lvl.title}`;
+  ui.hudDistPct.textContent = state.endless ? "SURVIVE" : `${Math.floor(prog * 100)}%`;
+  ui.hudProgFill.style.width = `${(prog * 100).toFixed(1)}%`;
+  ui.hudScore.textContent = Math.floor(state.score).toLocaleString();
+
+  ui.heartSvgs.forEach((svg, i) => {
+    svg.classList.toggle("lost", i >= state.lives);
+  });
+
+  const adrenPct = Math.min(100, Math.floor(state.adrenaline));
+  ui.hudAdrenFill.style.width = `${adrenPct}%`;
+  ui.adrenLabel.textContent = adrenPct >= 100 ? "STROBE READY (2x TAP)" : `FLASHLIGHT STROBE • ${adrenPct}%`;
+  ui.adrenBtn.classList.toggle("ready", adrenPct >= 100);
+
+  if (lvl.mechanic === "BLACKOUT_BATTERY") {
+    const bp = Math.max(0, Math.floor(state.battery));
+    ui.batPct.textContent = `${bp}%`;
+    ui.batFill.style.width = `${bp}%`;
+  }
+}
+
+// ---- Button Wiring ----
+ui.btnPlayEndless.onclick = () => startNewRun(9, true);
+ui.adrenBtn.onclick = () => triggerAdrenaline();
+ui.muteBtn.onclick = () => {
+  audio.init();
+  const muted = audio.toggleMute();
+  ui.iconSoundOn.classList.toggle("hidden", muted);
+  ui.iconSoundOff.classList.toggle("hidden", !muted);
+};
+ui.pauseBtn.onclick = () => {
+  if (state.mode === "PLAYING") {
+    state.mode = "PAUSED";
+    audio.pause();
+    openModal(
+      "GAME PAUSED",
+      "HOLD YOUR BREATH",
+      "Footsteps echo through the fog behind you...",
+      "RESUME NIGHTMARE",
+      () => {
+        ui.modal.classList.add("hidden");
+        state.mode = "PLAYING";
+        audio.resume();
+      },
+      "CHAPTER SELECT",
+      () => {
+        audio.resume();
+        showMainMenu();
+      }
+    );
+  }
+};
+
+window.onAndroidBack = function () {
+  if (state.mode === "PLAYING") ui.pauseBtn.click();
+  else if (state.mode === "PAUSED") ui.modalPrimary.click();
+};
+window.onAppPause = () => audio.pause();
+window.onAppResume = () => { if (state.mode === "PLAYING") audio.resume(); };
+
+// ---- Procedural 3D Character Animation ----
+function animateHero(dt, speed) {
+  state.runCycle += dt * speed * 0.52;
+  const c = state.runCycle;
+
+  const targetX = LANES[state.lane];
+  const diffX = targetX - state.playerX;
+  state.playerX += diffX * Math.min(1, dt * 13.5);
+  hero.mesh.position.x = state.playerX;
+  hero.mesh.position.y = state.playerY;
+  hero.mesh.rotation.z = -diffX * 0.16;
+  hero.mesh.rotation.y = -diffX * 0.14;
+
+  if (state.isSliding) {
+    hero.hips.position.y = 0.48;
+    hero.torso.rotation.x = -0.85;
+    hero.leftLeg.hipJoint.rotation.x = 1.15;
+    hero.leftLeg.knee.rotation.x = -0.25;
+    hero.rightLeg.hipJoint.rotation.x = 0.45;
+    hero.rightLeg.knee.rotation.x = -1.2;
+    hero.leftArm.shoulder.rotation.x = 0.5;
+    hero.rightArm.shoulder.rotation.x = 0.7;
+  } else if (state.isJumping) {
+    hero.hips.position.y = 0.98;
+    hero.torso.rotation.x = 0.22;
+    hero.leftLeg.hipJoint.rotation.x = 0.68;
+    hero.leftLeg.knee.rotation.x = -0.98;
+    hero.rightLeg.hipJoint.rotation.x = -0.35;
+    hero.rightLeg.knee.rotation.x = -0.65;
+    hero.leftArm.shoulder.rotation.x = -0.82;
+    hero.rightArm.shoulder.rotation.x = 0.55;
+    hero.rightArm.elbow.rotation.x = 0.45;
+  } else {
+    const stride = Math.sin(c);
+    const bounce = Math.abs(Math.cos(c)) * 0.088;
+    hero.hips.position.y = 0.95 + bounce;
+    hero.torso.rotation.x = 0.20 + Math.sin(c * 2) * 0.045;
+    hero.torso.rotation.y = -stride * 0.15;
+    hero.jacketTail.rotation.x = 0.26 + Math.abs(stride) * 0.28;
+
+    hero.leftLeg.hipJoint.rotation.x = stride * 0.94;
+    hero.leftLeg.knee.rotation.x = -Math.max(0, -stride) * 1.35 - 0.15;
+    hero.rightLeg.hipJoint.rotation.x = -stride * 0.94;
+    hero.rightLeg.knee.rotation.x = -Math.max(0, stride) * 1.35 - 0.15;
+
+    hero.leftArm.shoulder.rotation.x = -stride * 0.86;
+    hero.leftArm.elbow.rotation.x = 0.65;
+    hero.rightArm.shoulder.rotation.x = 0.52 + Math.sin(c * 2) * 0.08;
+    hero.rightArm.elbow.rotation.x = 0.52;
+
+    // Spring-animated 80s hair locks!
+    hero.hairGroup.rotation.x = 0.16 + Math.sin(c * 2) * 0.13;
+    hero.hairLocks.forEach((lk, i) => {
+      lk.rotation.x = 0.40 + Math.sin(c * 2 - i * 0.35) * 0.14;
+    });
+    hero.headGroup.rotation.y = state.chaserDist < 2.2 ? Math.sin(c * 0.35) * 0.42 : 0;
+  }
+
+  hero.mesh.visible = !(state.invulnTimer > 0 && state.adrenActiveTimer <= 0 && Math.floor(state.invulnTimer * 16) % 2 === 0);
+
+  // Flashlight Intensity & Level 4 Blackout Battery Scaling
+  const batFactor = HORROR_LEVELS[state.levelIdx].mechanic === "BLACKOUT_BATTERY"
+    ? (0.18 + 0.82 * (state.battery / 100))
+    : 1.0;
+
+  const fx = state.playerX + 0.22;
+  const fy = state.playerY + (state.isSliding ? 0.65 : 1.32);
+  flashSpot.position.set(fx, fy, -0.25);
+  flashSpot.target.position.set(state.playerX * 0.65, 0.2, -23);
+  flashSpot.intensity = (state.adrenActiveTimer > 0 ? 12.0 : 5.8) * batFactor;
+  flashSpot.angle = (Math.PI / 5.0) * (0.55 + 0.45 * batFactor);
+  flashSpot.color.setHex(state.adrenActiveTimer > 0 ? 0xbae6fd : 0xfff4d6);
+  hero.beamCone.material.opacity = 0.075 * batFactor;
+  heroRim.position.set(state.playerX, state.playerY + 1.6, 1.4);
+}
+
+function animateSlasher(s, t, lunging = false) {
+  const stride = Math.sin(t);
+  s.hips.position.y = (0.95 + Math.abs(Math.cos(t)) * 0.06) * s.scale;
+  s.leftLeg.rotation.x = stride * 0.78;
+  s.rightLeg.rotation.x = -stride * 0.78;
+  s.leftArm.rotation.x = -stride * 0.55;
+  if (s.slashArc) s.slashArc.visible = lunging;
+  if (lunging) {
+    s.rightArm.rotation.x = -1.35 + Math.sin(t * 1.75) * 0.88;
+  } else {
+    s.rightArm.rotation.x = -0.65 + Math.sin(t) * 0.35;
+  }
+}
+
+// ---- Main 120Hz Render & Gameplay Loop ----
+let lastTime = performance.now();
+
+function tick(now) {
   requestAnimationFrame(tick);
-})();
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+  lastTime = now;
+
+  const lvl = HORROR_LEVELS[state.levelIdx];
+  skyDome.rotation.y += dt * 0.012;
+
+  if (state.mode === "MENU") {
+    const idleSpeed = 8.0;
+    scrollWorld(dt, idleSpeed);
+    animateHero(dt, idleSpeed * 0.65);
+    chaser.mesh.visible = false;
+    camera.position.set(Math.sin(now * 0.00045) * 1.15, 3.05, 5.15);
+    camera.lookAt(0, 1.35, -13);
+    composer.render();
+    return;
+  }
+
+  if (state.mode === "JUMPSCARE") {
+    state.jumpscareTimer -= dt;
+    chaser.mesh.visible = true;
+    chaser.mesh.position.set(state.playerX, 0, -1.32);
+    chaser.mesh.rotation.y = 0;
+    animateSlasher(chaser, now * 0.024, true);
+
+    const shake = (Math.random() - 0.5) * 0.16;
+    camera.position.set(state.playerX + shake, 1.45 * chaser.scale + shake, 0.56);
+    camera.lookAt(state.playerX, 1.48 * chaser.scale, -1.32);
+    flashSpot.position.set(state.playerX, 1.6, 0.8);
+    flashSpot.target.position.set(state.playerX, 1.45 * chaser.scale, -1.32);
+    flashSpot.intensity = 9.5;
+
+    composer.render();
+    if (state.jumpscareTimer <= 0) finishGameOver();
+    return;
+  }
+
+  if (state.mode !== "PLAYING") {
+    composer.render();
+    return;
+  }
+
+  // ---- Active Gameplay ----
+  const speedBonus = state.endless
+    ? Math.min(18, state.distance * 0.012)
+    : (state.distance / lvl.targetDist) * 4.6;
+  const adrenBoost = state.adrenActiveTimer > 0 ? 9.5 : 0;
+  const speed = lvl.baseSpeed + speedBonus + adrenBoost;
+
+  state.distance += speed * dt * 0.42;
+  state.score += speed * dt * (state.adrenActiveTimer > 0 ? 3.2 : 1.5);
+
+  if (state.invulnTimer > 0) state.invulnTimer -= dt;
+  if (state.adrenActiveTimer > 0) state.adrenActiveTimer -= dt;
+  if (state.cameraShake > 0) state.cameraShake = Math.max(0, state.cameraShake - dt * 1.8);
+  if (Math.abs(state.turnWhipAngle) > 0.001) {
+    state.turnWhipAngle *= Math.pow(0.04, dt);
+  } else {
+    state.turnWhipAngle = 0;
+  }
+
+  // Level 4 Mechanic: Blackout Battery Drain & Flickering Grid
+  if (lvl.mechanic === "BLACKOUT_BATTERY") {
+    state.battery = Math.max(5, state.battery - dt * 6.8);
+    streetLampLight.intensity = Math.sin(now * 0.017) > 0.65 ? 2.4 : 0.15;
+  } else {
+    streetLampLight.intensity = 3.0;
+  }
+
+  // Level 2 Mechanic: Elm Street Dream Boil Wave
+  if (lvl.mechanic === "DREAM_SHIFT") {
+    state.dreamTimer -= dt;
+    if (state.dreamTimer <= 0) {
+      state.dreamActive = 2.4;
+      state.dreamTimer = 7.0;
+      ui.dreamOverlay.classList.add("active");
+      audio.sfxBladeScrape();
+    }
+    if (state.dreamActive > 0) {
+      state.dreamActive -= dt;
+      bloomPass.strength = lvl.bloomStrength + 0.32;
+      if (state.dreamActive <= 0) {
+        ui.dreamOverlay.classList.remove("active");
+        bloomPass.strength = lvl.bloomStrength;
+      }
+    }
+  }
+
+  // Jump & Slide Physics
+  if (state.isJumping || state.playerY > 0) {
+    state.playerY += state.playerVy * dt;
+    state.playerVy -= 29.0 * dt;
+    if (state.playerY <= 0) {
+      state.playerY = 0;
+      state.playerVy = 0;
+      state.isJumping = false;
+    }
+  }
+  if (state.isSliding) {
+    state.slideTimer -= dt;
+    if (state.slideTimer <= 0) state.isSliding = false;
+  }
+
+  // Temple Run Chaser Update
+  state.chaserDist = Math.min(5.8, state.chaserDist + dt * 0.36);
+  chaser.mesh.visible = state.chaserDist < 4.9;
+  if (chaser.mesh.visible) {
+    chaser.mesh.position.set(
+      chaser.mesh.position.x + (state.playerX - chaser.mesh.position.x) * Math.min(1, dt * 7),
+      0,
+      state.chaserDist
+    );
+    chaser.mesh.rotation.y = Math.PI;
+    animateSlasher(chaser, state.runCycle * 1.08, state.chaserDist < 2.2);
+  }
+  ui.chaseWarn.classList.toggle("visible", state.chaserDist < 2.25);
+
+  scrollWorld(dt, speed);
+  animateHero(dt, speed);
+
+  // Sky Lightning Bolts
+  if (lvl.lightning) {
+    state.lightningTimer -= dt;
+    if (state.lightningTimer <= 0) {
+      state.lightningFlash = 1.0;
+      state.lightningTimer = 4.5 + Math.random() * 6.5;
+      audio.sfxThunder();
+    }
+  }
+  if (state.lightningFlash > 0) {
+    state.lightningFlash = Math.max(0, state.lightningFlash - dt * 2.8);
+    moonLight.intensity = 1.55 + state.lightningFlash * 5.8;
+    lightningBolt.visible = state.lightningFlash > 0.45;
+  } else {
+    moonLight.intensity = 1.55;
+    lightningBolt.visible = false;
+  }
+
+  // Spawn Waves
+  state.spawnTimer -= dt;
+  if (state.spawnTimer <= 0) {
+    spawnWave(lvl);
+    const baseGap = Math.max(0.58, 1.18 - state.levelIdx * 0.046);
+    state.spawnTimer = baseGap + Math.random() * 0.42;
+  }
+
+  // ---- Update Entities & Per-Level Mechanics ----
+  let minKillerZ = 99;
+  state.activeTurnGate = null;
+
+  for (let i = state.entities.length - 1; i >= 0; i--) {
+    const e = state.entities[i];
+    e.mesh.position.z += (speed + (e.speedBoost || 0)) * dt;
+
+    // A. Collectibles (VHS, Batteries, Level 4 Glowing Pumpkins)
+    if (e.category === "PICKUP") {
+      e.mesh.rotation.y += dt * 3.4;
+      if (Math.abs(e.mesh.position.z) < 1.15 && Math.abs(e.mesh.position.x - state.playerX) < 0.95) {
+        audio.sfxPickup();
+        vibrate(15, 100);
+        if (e.pickupKind === "VHS") {
+          state.score += 75;
+          state.vhsCount++;
+          state.adrenaline = Math.min(100, state.adrenaline + 8);
+        } else if (e.pickupKind === "PUMPKIN") {
+          state.battery = Math.min(100, state.battery + 45);
+          state.adrenaline = Math.min(100, state.adrenaline + 16);
+          state.score += 90;
+        } else {
+          state.adrenaline = Math.min(100, state.adrenaline + 38);
+          state.battery = 100;
+        }
+        scene.remove(e.mesh);
+        state.entities.splice(i, 1);
+        continue;
+      }
+    }
+
+    // B. Level 7 & 10: 90° Crossroads Gate Junction
+    else if (e.category === "TURN_GATE") {
+      if (!e.resolved && e.mesh.position.z > -28 && e.mesh.position.z < 1.2) {
+        state.activeTurnGate = e;
+        ui.turnPrompt.textContent = e.turnDir < 0 ? "◀ SWIPE LEFT TO TURN" : "SWIPE RIGHT TO TURN ▶";
+        ui.turnPrompt.classList.add("visible");
+      }
+      if (!e.resolved && e.mesh.position.z >= -0.55) {
+        e.resolved = true;
+        ui.turnPrompt.classList.remove("visible");
+        onPlayerHit(lvl.killers[0]);
+      }
+    }
+
+    // C. Level 5 & 10: Swinging Butcher Pendulum Saw
+    else if (e.category === "PENDULUM") {
+      e.phase += dt * 2.85;
+      const angle = Math.sin(e.phase) * 0.72;
+      e.pivot.rotation.z = angle;
+      // Compute live world X & Y of the swinging circular saw blade!
+      const sawX = Math.sin(angle) * 3.05;
+      const sawY = 4.45 - Math.cos(angle) * 3.05;
+      if (e.mesh.position.z > -0.75 && e.mesh.position.z < 0.75) {
+        const hitX = Math.abs(sawX - state.playerX) < 1.05;
+        const duckedUnder = state.isSliding && sawY > 1.28;
+        if (hitX && !duckedUnder && !e.hasHit) {
+          e.hasHit = true;
+          onPlayerHit("LEATHERFACE");
+        }
+      }
+    }
+
+    // D. Level 3: Shaking Good Guys Ambush Toy Crate -> Bursts into Chucky!
+    else if (e.category === "TOY_CRATE") {
+      if (!e.burst && e.mesh.position.z > -34) {
+        e.mesh.rotation.z = Math.sin(now * 0.045) * 0.14;
+      }
+      if (!e.burst && e.mesh.position.z > -18) {
+        e.burst = true;
+        const cx = e.mesh.position.x;
+        const cz = e.mesh.position.z;
+        scene.remove(e.mesh);
+        state.entities.splice(i, 1);
+
+        // Spawn leaping Chucky right out of the shattered toy box!
+        const chucky = createSlasher("CHUCKY");
+        chucky.mesh.position.set(cx, 0, cz);
+        scene.add(chucky.mesh);
+        audio.sfxBladeScrape();
+        state.entities.push({
+          category: "SLASHER",
+          killerType: "CHUCKY",
+          slasherRef: chucky,
+          mesh: chucky.mesh,
+          lane: e.lane,
+          targetLane: e.lane,
+          shifted: true,
+          hitRule: "JUMP",
+          speedBoost: 9.5,
+          soundPlayed: true,
+          phase: 0
+        });
+        continue;
+      }
+    }
+
+    // E. Level 8: Possessed 1980s Muscle Car
+    else if (e.category === "POSSESSED_CAR") {
+      if (!e.honked && e.mesh.position.z > -36) {
+        e.honked = true;
+        audio.sfxCarHorn();
+      }
+      if (e.mesh.position.z > -1.8 && e.mesh.position.z < 1.6) {
+        if (Math.abs(e.mesh.position.x - state.playerX) < 0.92 && !e.hasHit) {
+          e.hasHit = true;
+          onPlayerHit(lvl.killers[0]);
+        }
+      }
+    }
+
+    // F. Level 9: Erupting Boiler Steam Geyser
+    else if (e.category === "STEAM_GEYSER") {
+      e.phase += dt * 3.8;
+      const erupting = Math.sin(e.phase) > -0.15;
+      e.column.visible = erupting;
+      if (erupting) e.column.scale.y = 0.75 + 0.25 * Math.sin(e.phase * 3);
+      if (erupting && e.mesh.position.z > -0.8 && e.mesh.position.z < 0.8) {
+        if (Math.abs(e.mesh.position.x - state.playerX) < 0.85 && !e.hasHit) {
+          e.hasHit = true;
+          onPlayerHit("FREDDY");
+        }
+      }
+    }
+
+    // G. Slashers & Classic Obstacles (Including Level 1 Snapping Bear Traps!)
+    else {
+      if (e.hazardKind === "BEAR_TRAP" && e.mesh.userData.jawL) {
+        if (!e.snapped && e.mesh.position.z > -11.5) {
+          e.snapped = true;
+          audio.playMetallicHit(audio.ctx ? audio.ctx.currentTime : 0, 820, 0.25);
+        }
+        const targetJaw = e.snapped ? 1.15 : 0.08;
+        e.mesh.userData.jawL.rotation.z += (targetJaw - e.mesh.userData.jawL.rotation.z) * Math.min(1, dt * 18);
+        e.mesh.userData.jawR.rotation.z += (-targetJaw - e.mesh.userData.jawR.rotation.z) * Math.min(1, dt * 18);
+      }
+
+      if (e.category === "SLASHER") {
+        e.phase += dt * 11;
+        const distZ = Math.abs(e.mesh.position.z);
+        if (distZ < minKillerZ) minKillerZ = distZ;
+
+        if (!e.shifted && e.targetLane !== e.lane && e.mesh.position.z > -27) {
+          e.shifted = true;
+          e.lane = e.targetLane;
+        }
+        const targetLX = LANES[e.lane];
+        const lerpRate = lvl.mechanic === "DREAM_SHIFT" ? 14.0 : 6.5;
+        e.mesh.position.x += (targetLX - e.mesh.position.x) * Math.min(1, dt * lerpRate);
+
+        if (!e.soundPlayed && !e.silentStalker && e.mesh.position.z > -19) {
+          e.soundPlayed = true;
+          if (e.killerType === "LEATHERFACE") audio.sfxChainsaw();
+          else if (e.killerType === "FREDDY" || e.killerType === "JASON") audio.sfxBladeScrape();
+        }
+        animateSlasher(e.slasherRef, e.phase, e.mesh.position.z > -13);
+      }
+
+      // 3D Collision Check around Z = 0
+      if (e.mesh.position.z > -0.82 && e.mesh.position.z < 0.75) {
+        const lateralDist = Math.abs(e.mesh.position.x - state.playerX);
+        if (lateralDist < 0.84) {
+          let avoided = false;
+          if (e.hitRule === "JUMP" && state.playerY > 0.78) avoided = true;
+          if (e.hitRule === "SLIDE" && state.isSliding && state.playerY < 0.35) avoided = true;
+
+          if (avoided) {
+            if (!e.dodgedScored) {
+              e.dodgedScored = true;
+              state.adrenaline = Math.min(100, state.adrenaline + 14);
+              state.score += 55;
+            }
+          } else if (!e.hasHit) {
+            e.hasHit = true;
+            onPlayerHit(e.killerType || lvl.killers[0]);
+          }
+        } else if (lateralDist < 2.4 && !e.nearMissScored && e.category === "SLASHER") {
+          e.nearMissScored = true;
+          state.adrenaline = Math.min(100, state.adrenaline + 7);
+        }
+      }
+    }
+
+    if (e.mesh.position.z > 9.5) {
+      scene.remove(e.mesh);
+      state.entities.splice(i, 1);
+    }
+  }
+
+  if (!state.activeTurnGate) ui.turnPrompt.classList.remove("visible");
+
+  const prox = minKillerZ < 24 ? (1 - minKillerZ / 24) : 0;
+  const chaseProx = state.chaserDist < 2.5 ? 0.35 : 0;
+  audio.tension = Math.min(1, (state.levelIdx / 9) * 0.42 + prox * 0.4 + chaseProx);
+
+  // Dynamic Temple Run Behind-the-Back Chase Camera (+ 90° Crossroads Whip Feedback!)
+  const camTargetX = state.playerX * 0.72 + Math.sin(state.turnWhipAngle) * 3.4;
+  const camTargetY = 2.92 + state.playerY * 0.38 - (state.isSliding ? 0.44 : 0);
+  const camTargetZ = state.adrenActiveTimer > 0 ? 5.75 : 4.82;
+  camera.position.x += (camTargetX - camera.position.x) * Math.min(1, dt * 8.8);
+  camera.position.y += (camTargetY - camera.position.y) * Math.min(1, dt * 8.8);
+  camera.position.z += (camTargetZ - camera.position.z) * Math.min(1, dt * 6.2);
+
+  if (state.cameraShake > 0) {
+    camera.position.x += (Math.random() - 0.5) * state.cameraShake;
+    camera.position.y += (Math.random() - 0.5) * state.cameraShake;
+  }
+  camera.lookAt(state.playerX * 0.45, 1.25 + state.playerY * 0.2, -11.5);
+  camera.rotation.z = -state.turnWhipAngle * 0.22;
+
+  updateHud();
+
+  if (!state.endless && state.distance >= lvl.targetDist && state.mode === "PLAYING") {
+    onLevelComplete();
+  }
+
+  composer.render();
+}
+
+function scrollWorld(dt, speed) {
+  for (const c of roadChunks) {
+    c.group.position.z += speed * dt;
+    if (c.group.position.z > CHUNK_LEN) {
+      c.group.position.z -= NUM_CHUNKS * CHUNK_LEN;
+    }
+  }
+
+  streetLampLight.position.z += speed * dt;
+  if (streetLampLight.position.z > 6) {
+    streetLampLight.position.z = -24;
+    streetLampLight.position.x = -streetLampLight.position.x;
+  }
+
+  if (rainPoints.visible) {
+    const arr = rainGeo.attributes.position.array;
+    for (let i = 0; i < rainCount; i++) {
+      arr[i * 3 + 1] -= 26 * dt;
+      arr[i * 3 + 2] += speed * 0.85 * dt;
+      if (arr[i * 3 + 1] < 0 || arr[i * 3 + 2] > 7) {
+        arr[i * 3] = (Math.random() - 0.5) * 18;
+        arr[i * 3 + 1] = 10 + Math.random() * 5;
+        arr[i * 3 + 2] = -46 + Math.random() * 36;
+      }
+    }
+    rainGeo.attributes.position.needsUpdate = true;
+  }
+
+  if (emberPoints.visible) {
+    const arr = emberGeo.attributes.position.array;
+    for (let i = 0; i < emberCount; i++) {
+      arr[i * 3] += Math.sin(lastTime * 0.002 + i) * dt * 0.8;
+      arr[i * 3 + 1] += 1.6 * dt;
+      arr[i * 3 + 2] += speed * 0.55 * dt;
+      if (arr[i * 3 + 1] > 8 || arr[i * 3 + 2] > 6) {
+        arr[i * 3] = (Math.random() - 0.5) * 14;
+        arr[i * 3 + 1] = 0.2 + Math.random() * 2;
+        arr[i * 3 + 2] = -44 + Math.random() * 28;
+      }
+    }
+    emberGeo.attributes.position.needsUpdate = true;
+  }
+}
+
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+});
+
+renderMenuUI();
+requestAnimationFrame(tick);

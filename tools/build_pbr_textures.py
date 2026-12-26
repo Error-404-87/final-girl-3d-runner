@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-Repeatable PBR Texture Pipeline for Final Girl 3D.
+Repeatable PBR Texture Pipeline for Final Girl 3D (v3.0 Cinematic Edition).
 
-Reads raw source textures from tools/raw_textures/ (or custom input directory),
-applies seamless edge cross-blending, computes tangent-space normal maps (_norm.jpg)
-and surface roughness maps (_rough.jpg), and outputs optimized textures to
+Reads raw source textures from tools/raw_textures/, applies seamless edge
+cross-blending, computes tangent-space normal maps (_norm.jpg) and surface
+roughness maps (_rough.jpg), and outputs optimized HD textures to
 app/src/main/assets/textures/.
 
 Usage:
-    python3 tools/build_pbr_textures.py [--size 512]
+    python3 tools/build_pbr_textures.py [--size 768]
 """
 import argparse
 import math
@@ -20,12 +20,11 @@ RAW_DIR = os.path.join(ROOT_DIR, "tools", "raw_textures")
 OUT_DIR = os.path.join(ROOT_DIR, "app", "src", "main", "assets", "textures")
 
 
-def build_pbr(src_path: str, out_name: str, size: int = 512, strength: float = 3.6, wet_puddles: bool = False):
+def build_pbr(src_path: str, out_name: str, size: int = 768, strength: float = 3.6, wet_puddles: bool = False):
     img = Image.open(src_path).convert("RGB").resize((size, size), Image.Resampling.LANCZOS)
     px = img.load()
     margin = max(16, size // 16)
 
-    # Seamless border cross-fade
     for y in range(size):
         for i in range(margin):
             a = i / float(margin)
@@ -68,10 +67,10 @@ def build_pbr(src_path: str, out_name: str, size: int = 512, strength: float = 3
 
             if wet_puddles:
                 diff = abs(dx) + abs(dy)
-                rv = max(25, min(245, int((0.18 + diff * 1.4) * 255.0)))
+                rv = max(18, min(240, int((0.14 + diff * 1.45) * 255.0)))
             else:
                 lum = g[yc + x] / 255.0
-                rv = max(70, min(250, int((0.58 + (0.5 - lum) * 0.42) * 255.0)))
+                rv = max(60, min(248, int((0.54 + (0.5 - lum) * 0.42) * 255.0)))
             rough_bytes[idx] = rv
             rough_bytes[idx + 1] = rv
             rough_bytes[idx + 2] = rv
@@ -86,21 +85,38 @@ def build_pbr(src_path: str, out_name: str, size: int = 512, strength: float = 3
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--size", type=int, default=512, help="Output PBR texture resolution (e.g. 512 or 1024)")
+    parser.add_argument("--size", type=int, default=768, help="Output PBR texture resolution")
     args = parser.parse_args()
 
     os.makedirs(OUT_DIR, exist_ok=True)
 
     poster_src = os.path.join(RAW_DIR, "poster_raw.jpg")
     if os.path.exists(poster_src):
-        poster = Image.open(poster_src).convert("RGB").resize((720, 1280), Image.Resampling.LANCZOS)
-        poster.save(os.path.join(OUT_DIR, "poster.jpg"), quality=86, optimize=True)
+        poster = Image.open(poster_src).convert("RGB").resize((810, 1440), Image.Resampling.LANCZOS)
+        poster.save(os.path.join(OUT_DIR, "poster.jpg"), quality=88, optimize=True)
+
+    sky_src = os.path.join(RAW_DIR, "sky_storm_raw.jpg")
+    if os.path.exists(sky_src):
+        sky = Image.open(sky_src).convert("RGB").resize((1280, 720), Image.Resampling.LANCZOS)
+        px = sky.load()
+        m = 64
+        for y in range(720):
+            for i in range(m):
+                a = i / float(m)
+                r1, g1, b1 = px[i, y]
+                r2, g2, b2 = px[1279 - i, y]
+                mr, mg, mb = (r1 + r2) * 0.5, (g1 + g2) * 0.5, (b1 + b2) * 0.5
+                px[i, y] = (int(a * r1 + (1 - a) * mr), int(a * g1 + (1 - a) * mg), int(a * b1 + (1 - a) * mb))
+                px[1279 - i, y] = (int(a * r2 + (1 - a) * mr), int(a * g2 + (1 - a) * mg), int(a * b2 + (1 - a) * mb))
+        sky.save(os.path.join(OUT_DIR, "sky_storm.jpg"), quality=86, optimize=True)
 
     specs = [
-        ("road_raw.jpg", "road", 3.6, True),
-        ("wood_raw.jpg", "wood", 3.8, False),
-        ("stone_raw.jpg", "stone", 4.0, True),
-        ("bark_raw.jpg", "bark", 4.2, False),
+        ("road_raw.jpg", "road", 3.8, True),
+        ("wood_raw.jpg", "wood", 3.9, False),
+        ("stone_raw.jpg", "stone", 4.1, True),
+        ("bark_raw.jpg", "bark", 4.3, False),
+        ("cobble_raw.jpg", "cobble", 4.2, True),
+        ("grate_raw.jpg", "grate", 4.0, False),
     ]
     for raw_file, name, strength, wet in specs:
         src = os.path.join(RAW_DIR, raw_file)
