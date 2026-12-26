@@ -2,6 +2,14 @@
 
 This document provides everything an autonomous coding agent or human developer needs to modify, extend, or scale **Final Girl 3D: 1984** (`com.horror80s.finalgirlrunner`).
 
+## Start here for every agent
+
+- Read [STATUS.md](STATUS.md), then [ROADMAP.md](ROADMAP.md). The roadmap is a backlog of **proposed** work, not authorization to implement every item. Work only on the requested task ID(s).
+- Fetch the latest branch, preserve the known v3.0 checkpoint and any uncommitted work. Use a focused feature branch; avoid parallel edits to the same files. Keep documentation and source together; commit and push verified checkpoints regularly so another agent can resume.
+- Prefer repository-relative assets and instructions. Do not search external drives or regenerate assets unless an actual missing dependency requires it and the owner approves. Do not use paid services without approval.
+- Run targeted checks before full builds; preserve offline behavior, app ID, original signing identity, saved progress and previous APKs. Do not commit signing secrets. Update STATUS.md with exact tests, branch, commit and outstanding work; do not claim a physical-device test unless performed.
+- See ROADMAP.md for task IDs, priorities, and acceptance criteria. Start with reliability and gameplay before adding levels.
+
 ---
 
 ## 1. High-Level Architecture (v3.0)
